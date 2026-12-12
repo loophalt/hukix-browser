@@ -1,0 +1,64 @@
+name: Build Windows Installer
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Build Windows NSIS installer
+        run: npm run dist:win
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+
+      - name: List build output
+        shell: pwsh
+        run: Get-ChildItem dist | Format-Table Name, Length
+
+      - name: Upload installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: hukix-browser-windows-installer
+          path: dist/*.exe
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $version = (Get-Content package.json | ConvertFrom-Json).version
+          if ("${{ github.ref_type }}" -eq "tag") {
+            $tag = "${{ github.ref_name }}"
+          } else {
+            $tag = "v$version"
+          }
+          $exe = Get-ChildItem dist/*.exe | Select-Object -First 1
+          if (-not $exe) { throw "No .exe found in dist/" }
+          Write-Host "Tag: $tag  Installer: $($exe.Name) ($($exe.Length) bytes)"
+          $notes = "Hukix Browser $tag — Windows installer (NSIS, x64).`n`nFull custom Chromium-based desktop browser: tabs, bookmarks, history, downloads, private windows, encrypted password vault, Hukix AI side panel.`n`nNote: this build is not code-signed, so Windows SmartScreen may show a warning on first run. Choose 'More info' then 'Run anyway'."
+          gh release view $tag --repo ${{ github.repository }} 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag $exe.FullName --repo ${{ github.repository }} --clobber
+          } else {
+            gh release create $tag $exe.FullName --repo ${{ github.repository }} --title "Hukix Browser $tag" --notes $notes
+          }
+          if ($LASTEXITCODE -ne 0) { throw "Release publish failed" }
