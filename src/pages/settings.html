@@ -5,6 +5,12 @@
 <body><div class="wrap">
 <h1>Settings</h1><p class="sub">Hukix Browser ki settings</p>
 
+<div class="card"><h2>Hukix account</h2>
+  <p class="sub" id="account-status" style="margin-bottom:14px">Login by Google se sign in karen — profile toolbar me dikhega.</p>
+  <button class="primary" id="account-login">Login by Google</button>
+  <button class="danger" id="account-logout" style="display:none">Sign out</button>
+</div>
+
 <div class="card"><h2>Search engine</h2>
   <div class="field"><label>Address bar me search kahan ho?</label>
     <select id="engine">
@@ -56,5 +62,25 @@ document.getElementById('clear-data').onclick = async () => {
   document.getElementById('clear-msg').style.display = 'inline-block';
 };
 document.getElementById('about-link').onclick = (e) => { e.preventDefault(); window.hukix.navigate('https://hukix.dev'); };
+function renderAccount(auth) {
+  const p = auth && auth.profile;
+  document.getElementById('account-status').textContent = p
+    ? 'Signed in: ' + (p.name || '') + ' (' + (p.email || '') + ')'
+    : (auth && !auth.configured
+      ? 'Google login abhi configure nahi hai — config.json me apna Google OAuth Desktop client ID dalen (config.example.json dekhen).'
+      : 'Login by Google se sign in karen — profile toolbar me dikhega.');
+  document.getElementById('account-login').style.display = p ? 'none' : '';
+  document.getElementById('account-logout').style.display = p ? '' : 'none';
+}
+document.getElementById('account-login').onclick = async () => {
+  const btn = document.getElementById('account-login');
+  btn.textContent = 'Browser me sign in karen…'; btn.disabled = true;
+  const res = await window.hukix.authLogin();
+  btn.textContent = 'Login by Google'; btn.disabled = false;
+  renderAccount(res);
+  if (!res.ok && res.error) document.getElementById('account-status').textContent = res.error;
+};
+document.getElementById('account-logout').onclick = async () => renderAccount(await window.hukix.authLogout());
+window.hukix.authStatus().then(renderAccount);
 load();
 </script></body></html>

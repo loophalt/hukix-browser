@@ -1,14 +1,15 @@
 'use strict';
-const { app, BrowserWindow, WebContentsView, ipcMain, session, shell, clipboard, Menu, dialog } = require('electron');
+const { app, BrowserWindow, WebContentsView, ipcMain, session, shell, clipboard, Menu, dialog, safeStorage } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { Store } = require('./store');
 const { Vault } = require('./vault');
+const { GoogleAuth } = require('./auth');
 
 const TOOLBAR_H = 104; // tabbar + toolbar + bookmarks bar (renderer reports exact via resize; kept in sync by CSS)
 const AI_PANEL_W = 380;
 
-let store, vault;
+let store, vault, auth;
 const windows = new Set();
 
 const SEARCH_ENGINES = {
@@ -113,6 +114,7 @@ class HukixWindow {
     this.send('tabs:updated', this.tabsSnapshot());
     this.send('bookmarks:updated', store.data.bookmarks);
     this.send('settings:updated', store.getSettings());
+    if (auth) this.send('auth:updated', auth.status());
     const t = this.tabs.get(this.activeId);
     if (t) this.send('nav:updated', this.navSnapshot(t));
   }
@@ -289,6 +291,13 @@ class HukixWindow {
         { label: 'Bookmarks Manager', click: () => this.newTab('hukix://bookmarks') },
       ]},
       { label: 'Hukix', submenu: [
+        { label: 'Login by Google', click: async () => {
+          const res = await auth.login().catch((e) => ({ ok: false, error: String(e.message || e) }));
+          for (const w of windows) w.send('auth:updated', auth.status());
+          if (!res.ok) dialog.showMessageBox(this.win, { type: 'warning', title: 'Hukix Browser', message: res.error || 'Sign-in nahi ho saka' });
+        } },
+        { label: 'Sign Out', click: async () => { await auth.logout(); for (const w of windows) w.send('auth:updated', auth.status()); } },
+        { type: 'separator' },
         { label: 'History', click: () => this.newTab('hukix://history') },
         { label: 'Downloads', click: () => this.newTab('hukix://downloads') },
         { label: 'Passwords', click: () => this.newTab('hukix://passwords') },
@@ -341,7 +350,7 @@ function registerIpc() {
   ipcMain.handle('state:get', (e) => {
     const w = windowFromEvent(e);
     return {
-      tabs: w.tabsSnapshot(), settings: store.getSettings(),
+      tabs: w.tabsSnapshot(), settings: store.getSettings(), auth: auth.status(),
       bookmarks: store.data.bookmarks, history: store.data.history, downloads: store.data.downloads,
     };
   });
@@ -374,6 +383,24 @@ function registerIpc() {
     return true;
   });
   ipcMain.handle('clipboard:copy', (_e, text) => { clipboard.writeText(String(text || '')); return true; });
+
+  // ---- Hukix account: Login by Google ----
+  const broadcastAuth = () => { for (const w of windows) w.send('auth:updated', auth.status()); };
+  ipcMain.handle('auth:status', () => auth.status());
+  ipcMain.handle('auth:login', async () => {
+    try {
+      const res = await auth.login();
+      broadcastAuth();
+      return res;
+    } catch (err) {
+      return { ok: false, error: String((err && err.message) || err), ...auth.status() };
+    }
+  });
+  ipcMain.handle('auth:logout', async () => {
+    const res = await auth.logout();
+    broadcastAuth();
+    return res;
+  });
 
   // ---- Vault ----
   ipcMain.handle('vault:status', () => ({ exists: vault.exists(), unlocked: vault.isUnlocked() }));
@@ -423,6 +450,7 @@ app.whenReady().then(() => {
   const userData = app.getPath('userData');
   store = new Store(userData);
   vault = new Vault(userData);
+  auth = new GoogleAuth(userData, { safeStorage, openExternal: (url) => shell.openExternal(url) });
   registerIpc();
   new HukixWindow(false);
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) new HukixWindow(false); });

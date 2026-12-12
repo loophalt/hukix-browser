@@ -1,1 +1,79 @@
-{"author":"Hukix","build":{"appId":"dev.hukix.browser","directories":{"output":"dist"},"files":["src/**/*","assets/**/*","package.json"],"linux":{"category":"Network","icon":"assets/icon.png","target":[{"arch":["x64"],"target":"AppImage"}]},"mac":{"category":"public.app-category.productivity","icon":"assets/icon.png","target":[{"arch":["x64","arm64"],"target":"dmg"}]},"nsis":{"allowToChangeInstallationDirectory":true,"createDesktopShortcut":true,"createStartMenuShortcut":true,"oneClick":false,"shortcutName":"Hukix Browser"},"productName":"Hukix Browser","win":{"icon":"assets/icon.ico","target":[{"arch":["x64"],"target":"nsis"}]}},"description":"Hukix Browser — a full custom Chromium-based desktop browser by Hukix. Tabs, bookmarks, history, downloads, private windows, encrypted password vault and Hukix AI side panel.","devDependencies":{"electron":"^33.2.0","electron-builder":"^25.1.8"},"homepage":"https://hukix.dev","license":"MIT","main":"src/main.js","name":"hukix-browser","scripts":{"check":"node --check src/main.js && node --check src/preload.js && node --check src/store.js && node --check src/vault.js && node --check src/renderer/renderer.js","dev":"electron . --dev","dist":"electron-builder","dist:linux":"electron-builder --linux AppImage","dist:mac":"electron-builder --mac dmg","dist:win":"electron-builder --win nsis","pack":"electron-builder --dir","start":"electron ."},"version":"1.0.0"}
+{
+  "author": "Hukix",
+  "build": {
+    "appId": "dev.hukix.browser",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "src/**/*",
+      "assets/**/*",
+      "package.json",
+      "config.example.json"
+    ],
+    "linux": {
+      "category": "Network",
+      "icon": "assets/icon.png",
+      "target": [
+        {
+          "arch": [
+            "x64"
+          ],
+          "target": "AppImage"
+        }
+      ]
+    },
+    "mac": {
+      "category": "public.app-category.productivity",
+      "icon": "assets/icon.png",
+      "target": [
+        {
+          "arch": [
+            "x64",
+            "arm64"
+          ],
+          "target": "dmg"
+        }
+      ]
+    },
+    "nsis": {
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "oneClick": false,
+      "shortcutName": "Hukix Browser"
+    },
+    "productName": "Hukix Browser",
+    "win": {
+      "icon": "assets/icon.ico",
+      "target": [
+        {
+          "arch": [
+            "x64"
+          ],
+          "target": "nsis"
+        }
+      ]
+    }
+  },
+  "description": "Hukix Browser \u2014 a full custom Chromium-based desktop browser by Hukix. Tabs, bookmarks, history, downloads, private windows, encrypted password vault and Hukix AI side panel.",
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  },
+  "homepage": "https://hukix.dev",
+  "license": "MIT",
+  "main": "src/main.js",
+  "name": "hukix-browser",
+  "scripts": {
+    "check": "node --check src/main.js && node --check src/preload.js && node --check src/store.js && node --check src/vault.js && node --check src/auth.js && node --check src/renderer/renderer.js",
+    "dev": "electron . --dev",
+    "dist": "electron-builder",
+    "dist:linux": "electron-builder --linux AppImage",
+    "dist:mac": "electron-builder --mac dmg",
+    "dist:win": "electron-builder --win nsis",
+    "pack": "electron-builder --dir",
+    "start": "electron ."
+  },
+  "version": "1.0.0"
+}

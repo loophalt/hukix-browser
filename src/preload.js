@@ -49,9 +49,14 @@ contextBridge.exposeInMainWorld('hukix', {
   vaultForCurrent: () => ipcRenderer.invoke('vault:for-current'),
   copyText: (text) => ipcRenderer.invoke('clipboard:copy', text),
 
+  // Hukix account: Login by Google
+  authStatus: () => ipcRenderer.invoke('auth:status'),
+  authLogin: () => ipcRenderer.invoke('auth:login'),
+  authLogout: () => ipcRenderer.invoke('auth:logout'),
+
   // events from main
   on: (channel, cb) => {
-    const allowed = ['tabs:updated', 'nav:updated', 'downloads:updated', 'bookmarks:updated', 'settings:updated', 'vault:locked', 'find:result'];
+    const allowed = ['tabs:updated', 'nav:updated', 'downloads:updated', 'bookmarks:updated', 'settings:updated', 'vault:locked', 'find:result', 'auth:updated'];
     if (!allowed.includes(channel)) return;
     ipcRenderer.on(channel, (_e, data) => cb(data));
   },

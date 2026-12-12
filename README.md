@@ -24,9 +24,26 @@ Explore. Plan. Code. Verify.
 - **New Tab page** — Hukix logo, Hukix Search box, shortcut tiles
 - **Private window** — `Ctrl+Shift+N`, separate session, kuch save nahi hota
 - **Password Manager (Hukix Vault)** — master password, **AES-256-GCM** encrypted vault file (PBKDF2 key derivation), passwords kabhi plain text me save nahi hote; generate / copy / show-hide / search, aur current page ke login form me **autofill**
+- **Login by Google** — Hukix account sign-in (OAuth 2.0 desktop flow, PKCE + loopback redirect, system browser me khulta hai); profile name/email/avatar toolbar me, sign out bhi wahi se. Tokens OS keychain (Windows DPAPI) se encrypted store hote hain
 - **Hukix AI side panel** — browser ke andar AI chat panel, [hukix.dev](https://hukix.dev) se juda hua
 - **Settings** — search engine, light (white) / dark theme, homepage, bookmarks bar, clear browsing data
 - **Keyboard shortcuts** — `Ctrl+T` new tab, `Ctrl+W` close tab, `Ctrl+L` address bar, `Ctrl+R` reload, `Ctrl+D` bookmark, `Ctrl+F` find, `Ctrl+Shift+N` private window, `F12` DevTools
+
+## Login by Google — setup
+
+Google login ke liye apna OAuth client ID chahiye (koi secret code me nahi hai):
+
+1. [Google Cloud Console](https://console.cloud.google.com/apis/credentials) → **Create Credentials → OAuth client ID**
+2. Application type: **Desktop app** — naam `Hukix Browser`
+3. Client ID copy karen aur `config.example.json` ko `config.json` bana kar us me dalen:
+
+```json
+{ "googleClientId": "YOUR_CLIENT_ID.apps.googleusercontent.com" }
+```
+
+`config.json` app folder me ya userData folder me rakhen — ya `GOOGLE_CLIENT_ID` environment variable set karen. Desktop flow me client secret zaroori nahi (PKCE istemal hota hai) aur loopback redirect (`127.0.0.1`) ke liye kuch register nahi karna parta. `config.json` git me commit na karen (`.gitignore` me shamil hai).
+
+> Alternative: hukix.dev backend auth — agar Hukix web login apna session/token de to `src/auth.js` ka token exchange us endpoint se joda ja sakta hai, profile/IPC shape wahi rahegi.
 
 ## Run (development)
 
@@ -61,6 +78,7 @@ src/
   preload.js       contextBridge API (window.hukix)
   store.js         bookmarks / history / downloads / settings (JSON in userData)
   vault.js         encrypted password vault (Node crypto)
+  auth.js          Login by Google — OAuth 2.0 PKCE desktop flow, encrypted tokens
   renderer/        browser chrome UI (tab bar, toolbar, bookmarks bar, menu)
   pages/           internal hukix:// pages — newtab, history, bookmarks,
                    downloads, settings, passwords, ai

@@ -78,6 +78,48 @@ $('omnibox').addEventListener('keydown', (e) => {
 });
 $('omnibox').addEventListener('focus', () => $('omnibox').select());
 
+// ---- Hukix account: Login by Google ----
+function renderAuth(auth) {
+  if (!auth) return;
+  const p = auth.profile;
+  $('profile-label').textContent = p ? (p.name || p.email || 'Account') : 'Sign in';
+  $('profile-btn').title = p ? (p.name + ' (' + p.email + ')') : 'Login by Google';
+  if (p && p.picture) { $('profile-avatar').src = p.picture; $('profile-avatar').classList.remove('hidden'); }
+  else $('profile-avatar').classList.add('hidden');
+  $('profile-info').classList.toggle('hidden', !p);
+  $('profile-note').classList.toggle('hidden', !!p);
+  $('profile-login').classList.toggle('hidden', !!p);
+  $('profile-logout').classList.toggle('hidden', !p);
+  if (p) {
+    $('profile-menu-avatar').src = p.picture || '../../assets/logo.png';
+    $('profile-name').textContent = p.name || '';
+    $('profile-email').textContent = p.email || '';
+  }
+  if (!p && !auth.configured) {
+    $('profile-note').textContent = 'Google login configure karne ke liye config.json me apna Google OAuth Desktop client ID dalen (config.example.json dekhen).';
+  } else if (!p) {
+    $('profile-note').textContent = 'Hukix account se sign in karen';
+  }
+}
+$('profile-btn').onclick = (e) => { e.stopPropagation(); $('profile-menu').classList.toggle('hidden'); $('menu').classList.add('hidden'); };
+$('profile-menu').onclick = (e) => e.stopPropagation();
+document.addEventListener('click', () => $('profile-menu').classList.add('hidden'));
+$('profile-login').onclick = async () => {
+  $('profile-login').textContent = 'Browser me sign in karen…';
+  $('profile-login').disabled = true;
+  const res = await window.hukix.authLogin();
+  $('profile-login').textContent = 'Login by Google';
+  $('profile-login').disabled = false;
+  renderAuth(res);
+  if (!res.ok && res.error) $('profile-note').textContent = res.error;
+  else $('profile-menu').classList.add('hidden');
+};
+$('profile-logout').onclick = async () => {
+  renderAuth(await window.hukix.authLogout());
+  $('profile-menu').classList.add('hidden');
+};
+window.hukix.on('auth:updated', renderAuth);
+
 const menu = $('menu');
 $('menu-btn').onclick = (e) => { e.stopPropagation(); menu.classList.toggle('hidden'); };
 document.addEventListener('click', () => menu.classList.add('hidden'));
@@ -106,5 +148,5 @@ window.hukix.on('settings:updated', applySettings);
 window.hukix.on('find:result', (r) => { $('find-count').textContent = r.matches ? `${r.activeMatchOrdinal}/${r.matches}` : '0/0'; });
 
 window.hukix.getState().then((s) => {
-  renderTabs(s.tabs); renderBookmarks(s.bookmarks); applySettings(s.settings);
+  renderTabs(s.tabs); renderBookmarks(s.bookmarks); applySettings(s.settings); renderAuth(s.auth);
 });
