@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'">
+<title>Settings — Hukix</title><link rel="stylesheet" href="page.css"></head>
+<body><div class="wrap">
+<h1>Settings</h1><p class="sub">Hukix Browser ki settings</p>
+
+<div class="card"><h2>Search engine</h2>
+  <div class="field"><label>Address bar me search kahan ho?</label>
+    <select id="engine">
+      <option value="hukix">Hukix Search (hukix.dev)</option>
+      <option value="google">Google</option>
+      <option value="bing">Bing</option>
+      <option value="duckduckgo">DuckDuckGo</option>
+    </select></div>
+</div>
+
+<div class="card"><h2>Appearance</h2>
+  <div class="field"><label>Theme</label>
+    <select id="theme"><option value="light">Light (white)</option><option value="dark">Dark</option></select></div>
+  <div class="field"><label><input type="checkbox" id="bmbar" style="width:auto"> Bookmarks bar dikhayen</label></div>
+</div>
+
+<div class="card"><h2>Homepage</h2>
+  <div class="field"><label>Home button / nayi window par kya khule?</label>
+    <input id="homepage" placeholder="hukix://newtab"></div>
+  <button class="primary" id="save-home">Save karen</button>
+</div>
+
+<div class="card"><h2>Privacy</h2>
+  <p class="sub" style="margin-bottom:14px">History, cookies aur cache saaf karen. Bookmarks aur passwords mehfooz rahenge.</p>
+  <button class="danger" id="clear-data">Browsing data saaf karen</button>
+  <span id="clear-msg" class="badge" style="display:none">Saaf ho gaya</span>
+</div>
+
+<div class="card"><h2>About</h2>
+  <p>Hukix Browser 1.0.0 — Chromium-based custom browser by <a href="#" id="about-link">Hukix</a>.</p>
+  <p class="sub" style="margin:8px 0 0">Explore. Plan. Code. Verify.</p>
+</div>
+</div>
+<script src="common.js"></script>
+<script>
+async function load() {
+  const s = await window.hukix.getSettings();
+  document.getElementById('engine').value = s.searchEngine;
+  document.getElementById('theme').value = s.theme;
+  document.getElementById('bmbar').checked = !!s.showBookmarksBar;
+  document.getElementById('homepage').value = s.homepage;
+}
+document.getElementById('engine').onchange = (e) => window.hukix.setSettings({ searchEngine: e.target.value });
+document.getElementById('theme').onchange = (e) => window.hukix.setSettings({ theme: e.target.value });
+document.getElementById('bmbar').onchange = (e) => window.hukix.setSettings({ showBookmarksBar: e.target.checked });
+document.getElementById('save-home').onclick = () => window.hukix.setSettings({ homepage: document.getElementById('homepage').value.trim() || 'hukix://newtab' });
+document.getElementById('clear-data').onclick = async () => {
+  await window.hukix.clearBrowsingData();
+  document.getElementById('clear-msg').style.display = 'inline-block';
+};
+document.getElementById('about-link').onclick = (e) => { e.preventDefault(); window.hukix.navigate('https://hukix.dev'); };
+load();
+</script></body></html>

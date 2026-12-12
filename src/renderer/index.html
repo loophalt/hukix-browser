@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; script-src 'self'">
+<title>Hukix Browser</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="tabbar">
+    <img id="brand-logo" src="../../assets/logo.png" alt="Hukix">
+    <div id="tabs"></div>
+    <button id="new-tab" title="New tab (Ctrl+T)">+</button>
+    <span id="private-badge" class="hidden">Private</span>
+  </div>
+  <div id="toolbar">
+    <button id="back" title="Back">&#8592;</button>
+    <button id="forward" title="Forward">&#8594;</button>
+    <button id="reload" title="Reload (Ctrl+R)">&#8635;</button>
+    <button id="home" title="Home">&#8962;</button>
+    <div id="omnibox-wrap">
+      <span id="lock">&#128274;</span>
+      <input id="omnibox" type="text" placeholder="Search Hukix ya address likhen" spellcheck="false" autocomplete="off">
+      <button id="star" title="Bookmark (Ctrl+D)">&#9734;</button>
+    </div>
+    <button id="autofill" title="Password autofill">&#128273;</button>
+    <button id="ai-btn" title="Hukix AI panel">AI</button>
+    <button id="menu-btn" title="Menu">&#8942;</button>
+  </div>
+  <div id="bookmarks-bar"></div>
+  <div id="menu" class="hidden">
+    <button data-page="newtab">New Tab</button>
+    <button id="menu-private">New Private Window</button>
+    <hr>
+    <button data-page="history">History</button>
+    <button data-page="bookmarks">Bookmarks</button>
+    <button data-page="downloads">Downloads</button>
+    <button data-page="passwords">Passwords</button>
+    <hr>
+    <button id="menu-zoom-in">Zoom In</button>
+    <button id="menu-zoom-out">Zoom Out</button>
+    <button id="menu-find">Find in Page</button>
+    <hr>
+    <button data-page="settings">Settings</button>
+    <button id="menu-devtools">Developer Tools</button>
+  </div>
+  <div id="findbar" class="hidden">
+    <input id="find-input" type="text" placeholder="Page me dhunden">
+    <span id="find-count"></span>
+    <button id="find-close">&times;</button>
+  </div>
+  <script src="renderer.js"></script>
+</body>
+</html>

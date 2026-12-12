@@ -1,0 +1,29 @@
+:root{--bg:#fff;--surface:#f6f7f5;--border:#e3e6e1;--text:#17211a;--muted:#66706a;--green:#1f9d55;--amber:#f2a81d;--danger:#d64545}
+body.dark{--bg:#1c1c22;--surface:#26262f;--border:#3a3a46;--text:#f2f3f0;--muted:#a7adb5}
+*{box-sizing:border-box;margin:0;padding:0;font-family:"Segoe UI",system-ui,-apple-system,sans-serif}
+body{background:var(--bg);color:var(--text);min-height:100vh}
+a{color:var(--green);text-decoration:none}
+button{cursor:pointer;border-radius:10px;border:1px solid var(--border);background:var(--surface);color:var(--text);padding:8px 14px;font-size:14px}
+button:hover{border-color:var(--green)}
+button.primary{background:var(--green);border-color:var(--green);color:#fff;font-weight:700}
+button.danger{color:var(--danger)}
+input,select,textarea{border:1.5px solid var(--border);border-radius:10px;padding:10px 12px;font-size:14px;background:var(--bg);color:var(--text);outline:none}
+input:focus,select:focus,textarea:focus{border-color:var(--green)}
+.wrap{max-width:860px;margin:0 auto;padding:36px 24px}
+h1{font-size:28px;margin-bottom:6px}
+.sub{color:var(--muted);margin-bottom:24px}
+.row{display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px solid var(--border);border-radius:14px;margin-bottom:10px;background:var(--bg)}
+.row .grow{flex:1;min-width:0}
+.row .title{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .url{color:var(--muted);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .meta{color:var(--muted);font-size:12px}
+.empty{color:var(--muted);text-align:center;padding:48px 0}
+.progress{height:8px;background:var(--surface);border-radius:99px;overflow:hidden;margin-top:8px}
+.progress>div{height:100%;background:linear-gradient(90deg,var(--green),var(--amber));transition:width .3s}
+.card{border:1px solid var(--border);border-radius:16px;padding:20px;margin-bottom:16px}
+.card h2{font-size:17px;margin-bottom:12px}
+.field{display:flex;flex-direction:column;gap:6px;margin-bottom:14px}
+.field label{font-size:13px;color:var(--muted);font-weight:600}
+.toolbar{display:flex;gap:10px;margin-bottom:18px;flex-wrap:wrap}
+.toolbar input[type=search]{flex:1;min-width:200px}
+.badge{display:inline-block;background:var(--surface);border:1px solid var(--border);border-radius:999px;padding:2px 10px;font-size:12px;color:var(--muted)}

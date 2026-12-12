@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'">
+<title>History — Hukix</title><link rel="stylesheet" href="page.css"></head>
+<body><div class="wrap">
+<h1>History</h1><p class="sub">Aap ki browsing history (sirf is computer par)</p>
+<div class="toolbar">
+  <input type="search" id="q" placeholder="History search karen">
+  <button class="danger" id="clear">Saari history saaf karen</button>
+</div>
+<div id="list"></div>
+</div>
+<script src="common.js"></script>
+<script>
+let items = [];
+async function load() {
+  const s = await window.hukix.getState();
+  items = s.history; render();
+}
+function render() {
+  const q = document.getElementById('q').value.toLowerCase();
+  const list = document.getElementById('list');
+  const filtered = items.filter((h) => (h.title + h.url).toLowerCase().includes(q));
+  if (!filtered.length) { list.innerHTML = '<div class="empty">Koi history nahi</div>'; return; }
+  list.innerHTML = '';
+  for (const h of filtered) {
+    const row = document.createElement('div'); row.className = 'row';
+    row.innerHTML = `<div class="grow"><div class="title">${esc(h.title)}</div><div class="url">${esc(h.url)}</div><div class="meta">${fmtDate(h.visitedAt)}</div></div>`;
+    const open = document.createElement('button'); open.textContent = 'Kholen';
+    open.onclick = () => window.hukix.navigate(h.url);
+    const del = document.createElement('button'); del.textContent = 'Hatayen'; del.className = 'danger';
+    del.onclick = async () => { items = await window.hukix.removeHistory(h.id); render(); };
+    row.append(open, del); list.appendChild(row);
+  }
+}
+document.getElementById('q').oninput = render;
+document.getElementById('clear').onclick = async () => { await window.hukix.clearHistory(); items = []; render(); };
+load();
+</script></body></html>

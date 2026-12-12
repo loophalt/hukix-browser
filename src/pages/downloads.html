@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'">
+<title>Downloads — Hukix</title><link rel="stylesheet" href="page.css"></head>
+<body><div class="wrap">
+<h1>Downloads</h1><p class="sub">Download ki gayi files</p>
+<div class="toolbar"><button class="danger" id="clear">List saaf karen</button></div>
+<div id="list"></div>
+</div>
+<script src="common.js"></script>
+<script>
+let items = [];
+function render() {
+  const list = document.getElementById('list');
+  if (!items.length) { list.innerHTML = '<div class="empty">Koi download nahi</div>'; return; }
+  list.innerHTML = '';
+  for (const d of items) {
+    const pct = d.total ? Math.min(100, Math.round(d.received / d.total * 100)) : 0;
+    const row = document.createElement('div'); row.className = 'row';
+    row.innerHTML = `<div class="grow">
+      <div class="title">${esc(d.filename)}</div>
+      <div class="url">${esc(d.url)}</div>
+      <div class="meta">${fmtBytes(d.received)}${d.total ? ' / ' + fmtBytes(d.total) : ''} · ${esc(d.state)} · ${fmtDate(d.startedAt)}</div>
+      ${d.state === 'progressing' ? `<div class="progress"><div style="width:${pct}%"></div></div>` : ''}
+    </div>`;
+    const open = document.createElement('button'); open.textContent = 'Kholen';
+    open.disabled = d.state !== 'completed';
+    open.onclick = () => window.hukix.openDownload(d.id);
+    const show = document.createElement('button'); show.textContent = 'Folder me dikhayen';
+    show.onclick = () => window.hukix.showDownload(d.id);
+    row.append(open, show); list.appendChild(row);
+  }
+}
+async function load() { const s = await window.hukix.getState(); items = s.downloads; render(); }
+document.getElementById('clear').onclick = async () => { await window.hukix.clearDownloads(); items = []; render(); };
+window.hukix.on('downloads:updated', (list) => { items = list; render(); });
+load();
+</script></body></html>

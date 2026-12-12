@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'">
+<title>New Tab — Hukix</title><link rel="stylesheet" href="page.css">
+<style>
+.hero{display:flex;flex-direction:column;align-items:center;padding:9vh 24px 40px;text-align:center}
+.hero img{width:104px;height:104px}
+.hero h1{font-size:42px;letter-spacing:-.5px;margin:10px 0 2px}
+.hero h1 span{color:var(--green)}
+.hero p{color:var(--muted);margin-bottom:30px}
+.search{display:flex;width:min(640px,92vw);background:var(--surface);border:1.5px solid var(--border);border-radius:999px;padding:6px 6px 6px 22px;gap:8px}
+.search:focus-within{border-color:var(--green);box-shadow:0 8px 30px rgba(31,157,85,.14)}
+.search input{flex:1;border:0;background:transparent;font-size:16px;padding:10px 0}
+.search button{border-radius:999px;padding:10px 26px}
+.tiles{display:flex;gap:14px;flex-wrap:wrap;justify-content:center;margin-top:38px;max-width:760px}
+.tile{width:104px;padding:16px 8px 12px;border:1px solid var(--border);border-radius:16px;background:var(--bg);display:flex;flex-direction:column;align-items:center;gap:9px;font-size:13px}
+.tile:hover{border-color:var(--green);transform:translateY(-2px)}
+.tile .ic{width:42px;height:42px;border-radius:50%;background:var(--surface);display:flex;align-items:center;justify-content:center;font-weight:800;color:var(--green);font-size:18px}
+.tile img{width:26px;height:26px}
+</style></head>
+<body>
+<div class="hero">
+  <img src="../../assets/logo.png" alt="Hukix">
+  <h1>Hukix <span>Search</span></h1>
+  <p>Explore. Plan. Code. Verify.</p>
+  <form class="search" id="search-form">
+    <input id="q" type="text" placeholder="Hukix par search karen ya address likhen" autocomplete="off" autofocus>
+    <button class="primary" type="submit">Search</button>
+  </form>
+  <div class="tiles" id="tiles"></div>
+</div>
+<script src="common.js"></script>
+<script>
+const shortcuts = [
+  ['Hukix', 'https://hukix.dev'], ['GitHub', 'https://github.com/loophalt'],
+  ['Frinjo', 'https://frinjo.me'], ['USA Attorneys', 'https://usaattorneys.company'],
+  ['KaamGuide', 'https://igaf.me'], ['YouTube', 'https://youtube.com'],
+  ['Gmail', 'https://mail.google.com'], ['Passwords', 'hukix://passwords'],
+];
+const tiles = document.getElementById('tiles');
+for (const [name, url] of shortcuts) {
+  const b = document.createElement('button');
+  b.className = 'tile';
+  const host = url.startsWith('http') ? new URL(url).hostname : '';
+  b.innerHTML = host
+    ? `<span class="ic"><img src="https://www.google.com/s2/favicons?domain=${host}&sz=64" onerror="this.parentNode.textContent='${name[0]}'"></span>${name}`
+    : `<span class="ic">&#128273;</span>${name}`;
+  b.onclick = () => window.hukix.navigate(url);
+  tiles.appendChild(b);
+}
+document.getElementById('search-form').onsubmit = (e) => {
+  e.preventDefault();
+  const q = document.getElementById('q').value.trim();
+  if (q) window.hukix.navigate(q);
+};
+</script>
+</body></html>
