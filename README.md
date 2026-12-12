@@ -1,0 +1,72 @@
+<div align="center">
+
+<img src="assets/logo.png" width="110" alt="Hukix Browser logo">
+
+# Hukix Browser
+
+**Chrome jesa full custom browser — apna system, Hukix ke naam se.**
+
+Chromium-based desktop browser (Electron) by [Hukix](https://hukix.dev).
+Explore. Plan. Code. Verify.
+
+</div>
+
+---
+
+## Features
+
+- **Tabs** — new / close / switch, favicons, page titles, middle-click close
+- **Address bar (omnibox)** — URL ya search; search engine selectable: **Hukix Search**, Google, Bing, DuckDuckGo
+- **Navigation** — back / forward / reload / stop / home, zoom, find in page, DevTools (F12)
+- **Bookmarks** — bookmarks bar + manager page, `Ctrl+D`
+- **History** — searchable history page, per-item delete, clear all
+- **Downloads** — real download handling with live progress, open file / show in folder
+- **New Tab page** — Hukix logo, Hukix Search box, shortcut tiles
+- **Private window** — `Ctrl+Shift+N`, separate session, kuch save nahi hota
+- **Password Manager (Hukix Vault)** — master password, **AES-256-GCM** encrypted vault file (PBKDF2 key derivation), passwords kabhi plain text me save nahi hote; generate / copy / show-hide / search, aur current page ke login form me **autofill**
+- **Hukix AI side panel** — browser ke andar AI chat panel, [hukix.dev](https://hukix.dev) se juda hua
+- **Settings** — search engine, light (white) / dark theme, homepage, bookmarks bar, clear browsing data
+- **Keyboard shortcuts** — `Ctrl+T` new tab, `Ctrl+W` close tab, `Ctrl+L` address bar, `Ctrl+R` reload, `Ctrl+D` bookmark, `Ctrl+F` find, `Ctrl+Shift+N` private window, `F12` DevTools
+
+## Run (development)
+
+```bash
+npm install
+npm start
+```
+
+## Build installers
+
+```bash
+npm run dist:win     # Windows NSIS installer (.exe)
+npm run dist:linux   # Linux AppImage
+npm run dist:mac     # macOS dmg
+npm run dist         # current platform
+```
+
+Output `dist/` folder me ayega (electron-builder).
+
+## Password vault security
+
+- Vault file: `<userData>/hukix-vault.enc.json` — sirf encrypted data
+- Key: PBKDF2-SHA512, 310,000 iterations, random 32-byte salt
+- Cipher: AES-256-GCM (authenticated encryption)
+- Master password kahin store nahi hota. **Bhoolne par recovery nahi hai.**
+
+## Project structure
+
+```
+src/
+  main.js          Electron main process — windows, tabs (WebContentsView), downloads, IPC
+  preload.js       contextBridge API (window.hukix)
+  store.js         bookmarks / history / downloads / settings (JSON in userData)
+  vault.js         encrypted password vault (Node crypto)
+  renderer/        browser chrome UI (tab bar, toolbar, bookmarks bar, menu)
+  pages/           internal hukix:// pages — newtab, history, bookmarks,
+                   downloads, settings, passwords, ai
+assets/            Hukix logo + app icons (ico/png)
+```
+
+## License
+
+MIT — Hukix
