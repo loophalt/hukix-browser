@@ -25,9 +25,10 @@ Explore. Plan. Code. Verify.
 - **Private window** — `Ctrl+Shift+N`, separate session, kuch save nahi hota
 - **Password Manager (Hukix Vault)** — master password, **AES-256-GCM** encrypted vault file (PBKDF2 key derivation), passwords kabhi plain text me save nahi hote; generate / copy / show-hide / search, aur current page ke login form me **autofill**
 - **Login by Google** — Hukix account sign-in (OAuth 2.0 desktop flow, PKCE + loopback redirect, system browser me khulta hai); profile name/email/avatar toolbar me, sign out bhi wahi se. Tokens OS keychain (Windows DPAPI) se encrypted store hote hain
-- **Hukix AI side panel** — browser ke andar AI chat panel, [hukix.dev](https://hukix.dev) se juda hua
+- **Hukix Chat side panel** (v1.1.0) — right side panel me asal [hukix.dev](https://hukix.dev) chat, apni persistent session ke sath (login restart ke baad bhi rehta hai). Toolbar **AI** button ya `Ctrl+Shift+H` se toggle, header se close / reload / full tab, width `−`/`+` se adjust (yaad rehti hai)
+- **Ask Hukix about this page** — toolbar **Ask** button, panel header, View menu ya right-click se current page ka title + URL (aur selected text) seedha chat composer me bhej deta hai
 - **Settings** — search engine, light (white) / dark theme, homepage, bookmarks bar, clear browsing data
-- **Keyboard shortcuts** — `Ctrl+T` new tab, `Ctrl+W` close tab, `Ctrl+L` address bar, `Ctrl+R` reload, `Ctrl+D` bookmark, `Ctrl+F` find, `Ctrl+Shift+N` private window, `F12` DevTools
+- **Keyboard shortcuts** — `Ctrl+T` new tab, `Ctrl+W` close tab, `Ctrl+L` address bar, `Ctrl+R` reload, `Ctrl+D` bookmark, `Ctrl+F` find, `Ctrl+Shift+N` private window, `Ctrl+Shift+H` Hukix Chat panel, `F12` DevTools
 
 ## Login by Google — setup
 

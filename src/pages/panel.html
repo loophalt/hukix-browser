@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'">
+<title>Hukix Chat</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;font-family:"Segoe UI",system-ui,-apple-system,sans-serif}
+body{display:flex;align-items:center;gap:6px;height:44px;padding:0 8px 0 12px;background:#ffffff;color:#17211a;border-left:1px solid #e3e6e1;border-bottom:1px solid #e3e6e1;user-select:none;overflow:hidden}
+img{width:24px;height:24px;flex:none}
+.title{flex:1;min-width:0}
+.title b{font-size:13.5px;display:block;line-height:1.15;white-space:nowrap}
+.title span{font-size:11px;color:#66706a;display:block;white-space:nowrap}
+button{border:0;background:transparent;color:#17211a;cursor:pointer;border-radius:8px;height:30px;min-width:30px;padding:0 7px;font-size:14px;flex:none}
+button:hover{background:#f6f7f5}
+#ask{background:#1f9d55;color:#fff;font-weight:700;font-size:12px;padding:0 10px}
+#ask:hover{background:#178a47}
+</style></head>
+<body>
+<img src="../../assets/logo.png" alt="Hukix">
+<div class="title"><b>Hukix Chat</b><span>hukix.dev · Ctrl+Shift+H</span></div>
+<button id="ask" title="Ask Hukix about this page">Ask page</button>
+<button id="narrow" title="Panel narrow karen">&#8722;</button>
+<button id="wide" title="Panel wide karen">+</button>
+<button id="reload" title="Chat reload">&#8635;</button>
+<button id="open" title="Chat full tab me kholen">&#8599;</button>
+<button id="close" title="Panel band karen">&times;</button>
+<script>
+document.getElementById('ask').onclick = () => window.hukix.askHukixAboutPage();
+document.getElementById('narrow').onclick = () => window.hukix.resizeAiPanel(-40);
+document.getElementById('wide').onclick = () => window.hukix.resizeAiPanel(40);
+document.getElementById('reload').onclick = () => window.hukix.reloadAiPanel();
+document.getElementById('open').onclick = () => window.hukix.openAiPanelFull();
+document.getElementById('close').onclick = () => window.hukix.closeAiPanel();
+</script></body></html>

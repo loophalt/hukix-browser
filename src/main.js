@@ -7,7 +7,11 @@ const { Vault } = require('./vault');
 const { GoogleAuth } = require('./auth');
 
 const TOOLBAR_H = 104; // tabbar + toolbar + bookmarks bar (renderer reports exact via resize; kept in sync by CSS)
-const AI_PANEL_W = 380;
+const AI_PANEL_W = 420;
+const AI_PANEL_MIN_W = 320;
+const AI_PANEL_MAX_W = 720;
+const AI_HEADER_H = 44;
+const HUKIX_CHAT_URL = 'https://hukix.dev/';
 
 let store, vault, auth;
 const windows = new Set();
@@ -44,7 +48,12 @@ class HukixWindow {
     this.seq = 0;
     this.aiOpen = false;
     this.aiView = null;
+    this.aiHeaderView = null;
+    this.aiWidth = Math.min(AI_PANEL_MAX_W, Math.max(AI_PANEL_MIN_W, store.getSettings().aiPanelWidth || AI_PANEL_W));
     this.partition = privateMode ? 'hukix-private-' + Date.now() : 'persist:hukix';
+    // Chat panel has its own persistent partition so the Hukix login
+    // survives restarts; private windows get an ephemeral one.
+    this.panelPartition = privateMode ? 'hukix-panel-private-' + Date.now() : 'persist:hukix-panel';
     this.ses = session.fromPartition(this.partition);
     this.setupSession();
 
@@ -140,15 +149,19 @@ class HukixWindow {
     const [w, h] = this.win.getContentSize();
     const settings = store.getSettings();
     const top = settings.showBookmarksBar ? TOOLBAR_H : TOOLBAR_H - 30;
-    const aiW = this.aiOpen ? AI_PANEL_W : 0;
+    const aiW = this.aiOpen ? Math.min(this.aiWidth, Math.max(AI_PANEL_MIN_W, w - 320)) : 0;
     for (const [id, t] of this.tabs) {
       const visible = id === this.activeId;
       t.view.setVisible(visible);
       if (visible) t.view.setBounds({ x: 0, y: top, width: Math.max(0, w - aiW), height: Math.max(0, h - top) });
     }
+    if (this.aiHeaderView) {
+      this.aiHeaderView.setVisible(this.aiOpen);
+      if (this.aiOpen) this.aiHeaderView.setBounds({ x: w - aiW, y: top, width: aiW, height: AI_HEADER_H });
+    }
     if (this.aiView) {
       this.aiView.setVisible(this.aiOpen);
-      if (this.aiOpen) this.aiView.setBounds({ x: w - aiW, y: top, width: aiW, height: Math.max(0, h - top) });
+      if (this.aiOpen) this.aiView.setBounds({ x: w - aiW, y: top + AI_HEADER_H, width: aiW, height: Math.max(0, h - top - AI_HEADER_H) });
     }
   }
 
@@ -197,6 +210,7 @@ class HukixWindow {
         items.push({ type: 'separator' });
       }
       if (params.selectionText) items.push({ label: 'Copy', role: 'copy' });
+      items.push({ label: 'Ask Hukix about this page', click: () => this.askAboutPage(params.selectionText || '') });
       items.push({ label: 'Back', enabled: wc.navigationHistory.canGoBack(), click: () => wc.navigationHistory.goBack() });
       items.push({ label: 'Forward', enabled: wc.navigationHistory.canGoForward(), click: () => wc.navigationHistory.goForward() });
       items.push({ label: 'Reload', click: () => wc.reload() });
@@ -213,6 +227,7 @@ class HukixWindow {
       else if (mod && k === 'w') { event.preventDefault(); this.closeTab(id); }
       else if (mod && k === 'r') { event.preventDefault(); wc.reload(); }
       else if (mod && input.shift && k === 'n') { event.preventDefault(); new HukixWindow(true); }
+      else if (mod && input.shift && k === 'h') { event.preventDefault(); this.toggleAi(); }
       else if (mod && k === 'd') { event.preventDefault(); this.bookmarkCurrent(); }
       else if (input.key === 'F12') { event.preventDefault(); wc.openDevTools({ mode: 'detach' }); }
     });
@@ -252,21 +267,88 @@ class HukixWindow {
     const list = store.addBookmark(t.title, t.url);
     this.pushState(); return list;
   }
-  toggleAi() {
-    this.aiOpen = !this.aiOpen;
-    if (this.aiOpen && !this.aiView) {
-      this.aiView = new WebContentsView({
+  ensureAiViews() {
+    if (!this.aiHeaderView) {
+      this.aiHeaderView = new WebContentsView({
         webPreferences: {
           preload: path.join(__dirname, 'preload.js'),
           contextIsolation: true, nodeIntegration: false, sandbox: true,
-          partition: this.partition,
+        },
+      });
+      this.win.contentView.addChildView(this.aiHeaderView);
+      this.aiHeaderView.webContents.loadFile(path.join(__dirname, 'pages', 'panel.html'));
+    }
+    if (!this.aiView) {
+      // Real Hukix chat from hukix.dev. No preload on the remote page —
+      // it runs as a plain website in its own persistent partition.
+      this.aiView = new WebContentsView({
+        webPreferences: {
+          contextIsolation: true, nodeIntegration: false, sandbox: true,
+          partition: this.panelPartition,
         },
       });
       this.win.contentView.addChildView(this.aiView);
-      this.aiView.webContents.loadFile(internalFile('ai'));
+      const wc = this.aiView.webContents;
+      wc.setWindowOpenHandler(({ url }) => {
+        // OAuth popups (GitHub/Google login) stay in a child window on the
+        // panel partition; everything else opens as a normal browser tab.
+        if (/^https:\/\/(hukix\.dev|github\.com|accounts\.google\.com)\//.test(url)) {
+          return { action: 'allow', overrideBrowserWindowOptions: { width: 520, height: 720, autoHideMenuBar: true, webPreferences: { partition: this.panelPartition, contextIsolation: true, nodeIntegration: false, sandbox: true } } };
+        }
+        this.newTab(url);
+        return { action: 'deny' };
+      });
+      wc.on('before-input-event', (event, input) => {
+        if (input.type === 'keyDown' && (input.control || input.meta) && input.shift && (input.key || '').toLowerCase() === 'h') {
+          event.preventDefault(); this.toggleAi();
+        }
+      });
+      wc.loadURL(HUKIX_CHAT_URL);
     }
+  }
+  toggleAi(force) {
+    this.aiOpen = typeof force === 'boolean' ? force : !this.aiOpen;
+    if (this.aiOpen) this.ensureAiViews();
     this.layout(); this.pushState();
     return this.aiOpen;
+  }
+  resizeAi(delta) {
+    this.aiWidth = Math.min(AI_PANEL_MAX_W, Math.max(AI_PANEL_MIN_W, this.aiWidth + (Number(delta) || 0)));
+    if (!this.privateMode) store.setSettings({ aiPanelWidth: this.aiWidth });
+    this.layout();
+    return this.aiWidth;
+  }
+  async askAboutPage(selectionText = '') {
+    const t = this.activeTab();
+    const title = t ? (t.title || '') : '';
+    const url = t ? (t.url || '') : '';
+    let text = 'Is page ke baare mein batao aur aham points samjhao:\nTitle: ' + title + '\nURL: ' + url;
+    if (selectionText) text += '\n\nSelected text:\n' + String(selectionText).slice(0, 2000);
+    clipboard.writeText(text); // fallback: user can paste if injection fails
+    this.toggleAi(true);
+    const wc = this.aiView.webContents;
+    const inject = async () => {
+      try {
+        return await wc.executeJavaScript(`(() => {
+          const box = document.querySelector('#composer textarea, #input, textarea');
+          if (!box) return false;
+          const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set;
+          setter.call(box, ${JSON.stringify(text)});
+          box.dispatchEvent(new Event('input', { bubbles: true }));
+          box.focus();
+          return true;
+        })()`, true);
+      } catch (_) { return false; }
+    };
+    let ok = await inject();
+    if (!ok) {
+      // Chat may still be loading — wait for load, then retry once.
+      ok = await new Promise((resolve) => {
+        const timer = setTimeout(() => resolve(false), 8000);
+        wc.once('did-finish-load', async () => { clearTimeout(timer); resolve(await inject()); });
+      });
+    }
+    return { ok, copied: true };
   }
   buildMenu() {
     const template = [
@@ -283,7 +365,8 @@ class HukixWindow {
         { label: 'Zoom Out', accelerator: 'CmdOrCtrl+-', click: () => this.zoom(-1) },
         { label: 'Actual Size', accelerator: 'CmdOrCtrl+0', click: () => this.zoom(0) },
         { type: 'separator' },
-        { label: 'Hukix AI Panel', click: () => this.toggleAi() },
+        { label: 'Hukix Chat Panel', accelerator: 'CmdOrCtrl+Shift+H', click: () => this.toggleAi() },
+        { label: 'Ask Hukix about this page', click: () => this.askAboutPage() },
         { label: 'Developer Tools', accelerator: 'F12', click: () => this.activeTab() && this.activeTab().view.webContents.openDevTools({ mode: 'detach' }) },
       ]},
       { label: 'Bookmarks', submenu: [
@@ -321,6 +404,7 @@ function windowFromEvent(e) {
     if (w.win.webContents === e.sender) return w;
     for (const t of w.tabs.values()) if (t.view.webContents === e.sender) return w;
     if (w.aiView && w.aiView.webContents === e.sender) return w;
+    if (w.aiHeaderView && w.aiHeaderView.webContents === e.sender) return w;
   }
   return [...windows][0];
 }
@@ -342,6 +426,11 @@ function registerIpc() {
   ipcMain.handle('nav:internal', (e, page) => windowFromEvent(e).newTab('hukix://' + page));
   ipcMain.handle('window:private', () => { new HukixWindow(true); return true; });
   ipcMain.handle('panel:ai', (e) => windowFromEvent(e).toggleAi());
+  ipcMain.handle('panel:close', (e) => windowFromEvent(e).toggleAi(false));
+  ipcMain.handle('panel:ask', (e) => windowFromEvent(e).askAboutPage());
+  ipcMain.handle('panel:resize', (e, delta) => windowFromEvent(e).resizeAi(delta));
+  ipcMain.handle('panel:reload', (e) => { const w = windowFromEvent(e); if (w.aiView) w.aiView.webContents.reload(); return true; });
+  ipcMain.handle('panel:open-full', (e) => windowFromEvent(e).newTab(HUKIX_CHAT_URL));
   ipcMain.handle('nav:zoom', (e, dir) => windowFromEvent(e).zoom(dir));
   ipcMain.handle('nav:devtools', (e) => { const t = windowFromEvent(e).activeTab(); if (t) t.view.webContents.openDevTools({ mode: 'detach' }); });
   ipcMain.handle('nav:find', (e, text) => { const t = windowFromEvent(e).activeTab(); if (t && text) t.view.webContents.findInPage(text); });

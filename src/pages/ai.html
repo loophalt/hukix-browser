@@ -38,11 +38,13 @@ document.getElementById('form').onsubmit = (e) => {
   const q = input.value.trim(); if (!q) return;
   input.value = '';
   add(q, 'user');
-  const reply = add('Hukix AI par jawab khol raha hoon…', 'ai');
-  // Hukix AI lives at hukix.dev — open the chat there with the question.
+  const reply = add('Hukix Chat panel khol raha hoon…', 'ai');
+  // Hukix chat lives in the side panel (hukix.dev). Copy the question so
+  // the user can paste it straight into the panel composer.
+  window.hukix.copyText(q);
   setTimeout(() => {
-    window.hukix.newTab('https://hukix.dev/?q=' + encodeURIComponent(q));
-    reply.textContent = 'Jawab nayi tab me Hukix AI par khul gaya hai.';
+    window.hukix.toggleAiPanel();
+    reply.textContent = 'Chat panel khul gaya hai — sawal copy ho gaya hai, panel me paste kar dein. Ya toolbar ka Ask button dabayen, woh current page khud bhej deta hai.';
   }, 500);
 };
 </script></body></html>

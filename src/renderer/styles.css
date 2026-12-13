@@ -29,6 +29,8 @@ button:hover{background:var(--surface)}
 #toolbar>button{width:34px;height:34px;font-size:17px;flex:none}
 #toolbar>button:disabled{opacity:.3;cursor:default}
 #ai-btn{font-weight:800;color:var(--green);border:1.5px solid var(--green);border-radius:999px;width:42px}
+#ask-btn{font-weight:700;color:#fff;background:var(--green);border-radius:999px;width:auto;padding:0 12px;font-size:13px}
+#ask-btn:hover{background:var(--green);opacity:.92}
 #omnibox-wrap{flex:1;display:flex;align-items:center;gap:6px;background:var(--surface);border:1.5px solid var(--border);border-radius:999px;padding:0 8px 0 14px;height:36px}
 #omnibox-wrap:focus-within{border-color:var(--green)}
 #lock{font-size:12px}

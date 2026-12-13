@@ -66,6 +66,7 @@ $('reload').onclick = () => (nav.loading ? window.hukix.stop() : window.hukix.re
 $('home').onclick = () => window.hukix.home();
 $('star').onclick = () => window.hukix.bookmarkCurrent();
 $('ai-btn').onclick = () => window.hukix.toggleAiPanel();
+$('ask-btn').onclick = () => window.hukix.askHukixAboutPage();
 $('autofill').onclick = async () => {
   const matches = await window.hukix.vaultForCurrent();
   if (!matches.length) { window.hukix.openInternal('passwords'); return; }
@@ -139,6 +140,7 @@ document.addEventListener('keydown', (e) => {
   else if (mod && k === 'l') { e.preventDefault(); $('omnibox').focus(); $('omnibox').select(); }
   else if (mod && k === 'f') { e.preventDefault(); $('findbar').classList.remove('hidden'); $('find-input').focus(); }
   else if (mod && e.shiftKey && k === 'n') { e.preventDefault(); window.hukix.newPrivateWindow(); }
+  else if (mod && e.shiftKey && k === 'h') { e.preventDefault(); window.hukix.toggleAiPanel(); }
 });
 
 window.hukix.on('tabs:updated', renderTabs);

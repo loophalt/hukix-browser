@@ -13,6 +13,7 @@ class Store {
         homepage: 'hukix://newtab',
         showBookmarksBar: true,
         downloadDir: '',
+        aiPanelWidth: 420,
       },
       bookmarks: [
         { id: 'b1', title: 'Hukix', url: 'https://hukix.dev', createdAt: Date.now() },

@@ -56,7 +56,7 @@
       ]
     }
   },
-  "description": "Hukix Browser \u2014 a full custom Chromium-based desktop browser by Hukix. Tabs, bookmarks, history, downloads, private windows, encrypted password vault and Hukix AI side panel.",
+  "description": "Hukix Browser \u2014 a full custom Chromium-based desktop browser by Hukix. Tabs, bookmarks, history, downloads, private windows, encrypted password vault and Hukix Chat side panel (hukix.dev).",
   "devDependencies": {
     "electron": "^33.2.0",
     "electron-builder": "^25.1.8"
@@ -75,5 +75,5 @@
     "pack": "electron-builder --dir",
     "start": "electron ."
   },
-  "version": "1.0.0"
+  "version": "1.1.0"
 }
