@@ -54,6 +54,22 @@ contextBridge.exposeInMainWorld('hukix', {
   vaultForCurrent: () => ipcRenderer.invoke('vault:for-current'),
   copyText: (text) => ipcRenderer.invoke('clipboard:copy', text),
 
+  // profiles (secure identities)
+  profilesStatus: () => ipcRenderer.invoke('profiles:status'),
+  profilesList: () => ipcRenderer.invoke('profiles:list'),
+  profileCreate: (input) => ipcRenderer.invoke('profiles:create', input),
+  profileUpdate: (id, patch) => ipcRenderer.invoke('profiles:update', id, patch),
+  profileDuplicate: (id) => ipcRenderer.invoke('profiles:duplicate', id),
+  profileRemove: (id) => ipcRenderer.invoke('profiles:remove', id),
+  profileOpen: (id) => ipcRenderer.invoke('profiles:open', id),
+  profileRegenerateFingerprint: (id) => ipcRenderer.invoke('profiles:regenerate-fingerprint', id),
+  profileProxyTest: (proxy) => ipcRenderer.invoke('profiles:proxy-test', proxy),
+  profilesSetMaster: (pw) => ipcRenderer.invoke('profiles:set-master', pw),
+  profilesUnlock: (pw) => ipcRenderer.invoke('profiles:unlock', pw),
+  profilesLock: () => ipcRenderer.invoke('profiles:lock'),
+  profileExport: (id, pw) => ipcRenderer.invoke('profiles:export', id, pw),
+  profileImport: (pw) => ipcRenderer.invoke('profiles:import', pw),
+
   // Hukix account: Login by Google
   authStatus: () => ipcRenderer.invoke('auth:status'),
   authLogin: () => ipcRenderer.invoke('auth:login'),
@@ -61,7 +77,7 @@ contextBridge.exposeInMainWorld('hukix', {
 
   // events from main
   on: (channel, cb) => {
-    const allowed = ['tabs:updated', 'nav:updated', 'downloads:updated', 'bookmarks:updated', 'settings:updated', 'vault:locked', 'find:result', 'auth:updated'];
+    const allowed = ['tabs:updated', 'nav:updated', 'downloads:updated', 'bookmarks:updated', 'settings:updated', 'vault:locked', 'find:result', 'auth:updated', 'profiles:updated'];
     if (!allowed.includes(channel)) return;
     ipcRenderer.on(channel, (_e, data) => cb(data));
   },

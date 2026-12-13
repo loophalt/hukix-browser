@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'">
+<title>Profiles — Hukix</title><link rel="stylesheet" href="page.css">
+<style>
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px}
+.pcard{border:1px solid var(--border);border-radius:16px;padding:16px;background:var(--bg)}
+.pcard .head{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+.dot{width:16px;height:16px;border-radius:50%;flex:none}
+.pcard .name{font-weight:700;font-size:16px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pcard .meta{color:var(--muted);font-size:12.5px;line-height:1.6;margin-bottom:12px;word-break:break-word}
+.pcard .actions{display:flex;gap:6px;flex-wrap:wrap}
+.pcard .actions button{padding:6px 10px;font-size:13px}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:640px){.cols{grid-template-columns:1fr}}
+.msg{font-size:13px;margin-top:10px;color:var(--muted)}
+.msg.err{color:var(--danger)}
+h2.group{margin:22px 0 12px;font-size:16px}
+</style></head>
+<body><div class="wrap">
+<h1>Profiles</h1>
+<p class="sub">Har profile ek alag pehchan hai — apne cookies, history, fingerprint aur proxy ke sath. Ek profile dusre ko nahi dekh sakta.</p>
+
+<div class="card" id="lock-card" style="display:none">
+  <h2>Profiles locked hain</h2>
+  <p class="sub" style="margin-bottom:14px">Master password dalen. Bhoolne par recovery nahi hai.</p>
+  <div class="field"><label>Master password</label><input type="password" id="unlock-pw"></div>
+  <button class="primary" id="unlock-btn">Unlock karen</button>
+  <div class="msg err" id="unlock-msg"></div>
+</div>
+
+<div id="main-ui" style="display:none">
+  <div class="toolbar">
+    <input type="search" id="search" placeholder="Profile dhunden (naam / group / note)">
+    <button class="primary" id="new-btn">+ Naya Profile</button>
+    <button id="import-btn">Import</button>
+  </div>
+  <div id="list"></div>
+
+  <div class="card" id="editor" style="display:none;margin-top:20px">
+    <h2 id="editor-title">Naya Profile</h2>
+    <div class="cols">
+      <div class="field"><label>Naam</label><input id="f-name" placeholder="Masalan: Client A — USA"></div>
+      <div class="field"><label>Group</label><input id="f-group" placeholder="General / Kaam / Testing / Clients"></div>
+      <div class="field"><label>Rang</label>
+        <select id="f-color">
+          <option value="#1f9d55">Green</option><option value="#f2a81d">Amber</option>
+          <option value="#2563eb">Blue</option><option value="#9333ea">Purple</option>
+          <option value="#dc2626">Red</option><option value="#0891b2">Cyan</option>
+          <option value="#db2777">Pink</option><option value="#65a30d">Lime</option>
+        </select></div>
+      <div class="field"><label>Note</label><input id="f-note" placeholder="Ikhtiyari note"></div>
+    </div>
+    <h2 style="margin-top:8px">Proxy (ikhtiyari — apna proxy lagayen)</h2>
+    <div class="cols">
+      <div class="field"><label>Type</label>
+        <select id="f-proxy-type"><option value="http">HTTP</option><option value="https">HTTPS</option><option value="socks5">SOCKS5</option><option value="socks4">SOCKS4</option></select></div>
+      <div class="field"><label>Host</label><input id="f-proxy-host" placeholder="proxy.example.com"></div>
+      <div class="field"><label>Port</label><input id="f-proxy-port" type="number" placeholder="8080"></div>
+      <div class="field"><label>Username</label><input id="f-proxy-user"></div>
+      <div class="field"><label>Password</label><input id="f-proxy-pass" type="password"></div>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button id="proxy-test">Proxy test karen</button>
+      <button class="primary" id="save-btn">Save karen</button>
+      <button id="cancel-btn">Cancel</button>
+    </div>
+    <div class="msg" id="editor-msg"></div>
+  </div>
+
+  <div class="card" style="margin-top:20px">
+    <h2>Master password</h2>
+    <p class="sub" style="margin-bottom:14px" id="master-note">Profile data (proxy passwords samet) encrypted hai. Master password set karne se browser khulne par pehle unlock karna hoga.</p>
+    <div class="field"><label>Naya master password (kam az kam 8 characters)</label><input type="password" id="master-pw"></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button class="primary" id="master-set">Master password set karen</button>
+      <button class="danger" id="master-lock" style="display:none">Abhi lock karen</button>
+    </div>
+    <div class="msg" id="master-msg"></div>
+  </div>
+
+  <div class="card">
+    <h2>Saaf hudood</h2>
+    <p class="sub" style="margin:0">Fingerprint har profile ka stable hai, lekin TLS pehchan aur asal GPU Electron se poori tarah chhupana mumkin nahi. Proxy aap ko khud lena hoga — Hukix koi proxy nahi deta. Proxy ke mulk se timezone/language match rakhna sab se ahem hai.</p>
+  </div>
+</div>
+</div>
+<script src="common.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+let profiles = [];
+let editingId = null;
+
+function fpSummary(p) {
+  const f = p.fingerprint || {};
+  return [f.os, f.screen ? f.screen.width + '×' + f.screen.height : '', f.timezone, f.language].filter(Boolean).join(' · ');
+}
+function proxySummary(p) {
+  if (!p.proxy) return 'Proxy: nahi (asal IP)';
+  return 'Proxy: ' + p.proxy.type + '://' + p.proxy.host + ':' + p.proxy.port + (p.proxy.country ? ' (' + p.proxy.country + ')' : '');
+}
+function render() {
+  const q = $('search').value.trim().toLowerCase();
+  const list = $('list');
+  list.innerHTML = '';
+  const groups = {};
+  for (const p of profiles) {
+    if (q && !(p.name + ' ' + p.group + ' ' + p.note).toLowerCase().includes(q)) continue;
+    (groups[p.group || 'General'] = groups[p.group || 'General'] || []).push(p);
+  }
+  if (!Object.keys(groups).length) { list.innerHTML = '<div class="empty">Koi profile nahi mila</div>'; return; }
+  for (const [group, items] of Object.entries(groups)) {
+    const h = document.createElement('h2'); h.className = 'group'; h.textContent = group;
+    list.appendChild(h);
+    const grid = document.createElement('div'); grid.className = 'grid';
+    for (const p of items) {
+      const card = document.createElement('div'); card.className = 'pcard';
+      card.innerHTML =
+        '<div class="head"><span class="dot" style="background:' + esc(p.color) + '"></span>' +
+        '<span class="name">' + esc(p.name) + '</span>' +
+        (p.id === 'default' ? '<span class="badge">default</span>' : '') + '</div>' +
+        '<div class="meta">' + esc(fpSummary(p)) + '<br>' + esc(proxySummary(p)) +
+        (p.note ? '<br>' + esc(p.note) : '') +
+        '<br>Akhir khula: ' + (p.lastOpenedAt ? esc(fmtDate(p.lastOpenedAt)) : 'kabhi nahi') + '</div>' +
+        '<div class="actions">' +
+        '<button class="primary" data-act="open">Kholen</button>' +
+        '<button data-act="edit">Edit</button>' +
+        '<button data-act="dup">Duplicate</button>' +
+        '<button data-act="fp">Naya fingerprint</button>' +
+        '<button data-act="export">Export</button>' +
+        (p.id !== 'default' ? '<button class="danger" data-act="del">Delete</button>' : '') +
+        '</div>';
+      card.querySelectorAll('button').forEach((b) => { b.onclick = () => act(p, b.dataset.act); });
+      grid.appendChild(card);
+    }
+    list.appendChild(grid);
+  }
+}
+async function act(p, action) {
+  try {
+    if (action === 'open') await window.hukix.profileOpen(p.id);
+    else if (action === 'edit') openEditor(p);
+    else if (action === 'dup') { await window.hukix.profileDuplicate(p.id); await load(); }
+    else if (action === 'fp') {
+      if (confirm('Naya fingerprint banayen? Purani pehchan khatam ho jayegi.')) { await window.hukix.profileRegenerateFingerprint(p.id); await load(); }
+    } else if (action === 'export') {
+      const pw = prompt('Export password (kam az kam 8 characters) — import par yahi lagega:');
+      if (pw) { const r = await window.hukix.profileExport(p.id, pw); if (r.ok) alert('Export ho gaya: ' + r.path); }
+    } else if (action === 'del') {
+      if (confirm('"' + p.name + '" delete karen? Is ka sara data (cookies, history, vault) khatam ho jayega.')) {
+        await window.hukix.profileRemove(p.id); await load();
+      }
+    }
+  } catch (e) { alert(String(e.message || e)); }
+}
+function openEditor(p) {
+  editingId = p ? p.id : null;
+  $('editor-title').textContent = p ? 'Edit: ' + p.name : 'Naya Profile';
+  $('f-name').value = p ? p.name : '';
+  $('f-group').value = p ? p.group : 'General';
+  $('f-color').value = p ? p.color : '#1f9d55';
+  $('f-note').value = p ? p.note : '';
+  const pr = (p && p.proxy) || {};
+  $('f-proxy-type').value = pr.type || 'http';
+  $('f-proxy-host').value = pr.host || '';
+  $('f-proxy-port').value = pr.port || '';
+  $('f-proxy-user').value = pr.username || '';
+  $('f-proxy-pass').value = pr.password || '';
+  $('editor-msg').textContent = p ? ('Fingerprint: ' + fpSummary(p)) : 'Fingerprint khud ban jayega — har profile ka alag aur stable.';
+  $('editor-msg').className = 'msg';
+  $('editor').style.display = '';
+  $('editor').scrollIntoView({ behavior: 'smooth' });
+}
+function readProxy() {
+  const host = $('f-proxy-host').value.trim();
+  if (!host) return null;
+  return { type: $('f-proxy-type').value, host, port: Number($('f-proxy-port').value), username: $('f-proxy-user').value.trim(), password: $('f-proxy-pass').value };
+}
+$('new-btn').onclick = () => openEditor(null);
+$('cancel-btn').onclick = () => { $('editor').style.display = 'none'; editingId = null; };
+$('search').oninput = render;
+$('proxy-test').onclick = async () => {
+  const msg = $('editor-msg'); msg.className = 'msg'; msg.textContent = 'Proxy test ho raha hai…';
+  try {
+    const r = await window.hukix.profileProxyTest(readProxy());
+    msg.textContent = 'Proxy chal raha hai — IP ' + r.ip + ', ' + [r.city, r.country].filter(Boolean).join(', ') +
+      (r.suggestion ? '. Tajweez: timezone ' + r.suggestion.timezone + ', language ' + r.suggestion.language + ' rakhen.' : '');
+    if (r.countryCode && editingId) {
+      const p = profiles.find((x) => x.id === editingId);
+      if (p && p.proxy) { /* country saved on Save */ }
+    }
+    window._lastProxyCountry = r.countryCode || '';
+  } catch (e) { msg.className = 'msg err'; msg.textContent = 'Proxy test fail: ' + String(e.message || e); }
+};
+$('save-btn').onclick = async () => {
+  const msg = $('editor-msg');
+  try {
+    const proxy = readProxy();
+    if (proxy && window._lastProxyCountry) proxy.country = window._lastProxyCountry;
+    const input = { name: $('f-name').value.trim() || 'New Profile', group: $('f-group').value.trim() || 'General', color: $('f-color').value, note: $('f-note').value.trim(), proxy };
+    if (editingId) await window.hukix.profileUpdate(editingId, input);
+    else await window.hukix.profileCreate(input);
+    $('editor').style.display = 'none'; editingId = null;
+    await load();
+  } catch (e) { msg.className = 'msg err'; msg.textContent = String(e.message || e); }
+};
+$('import-btn').onclick = async () => {
+  const pw = prompt('Export password dalen jo file banate waqt rakha tha:');
+  if (!pw) return;
+  try {
+    const r = await window.hukix.profileImport(pw);
+    if (r.ok) { alert('Import ho gaya: ' + r.profile.name); await load(); }
+  } catch (e) { alert(String(e.message || e)); }
+};
+$('master-set').onclick = async () => {
+  const msg = $('master-msg');
+  try {
+    await window.hukix.profilesSetMaster($('master-pw').value);
+    $('master-pw').value = '';
+    msg.className = 'msg'; msg.textContent = 'Master password set ho gaya. Agli dafa browser khulne par unlock karna hoga.';
+    await load();
+  } catch (e) { msg.className = 'msg err'; msg.textContent = String(e.message || e); }
+};
+$('master-lock').onclick = async () => { await window.hukix.profilesLock(); await load(); };
+$('unlock-btn').onclick = async () => {
+  try {
+    await window.hukix.profilesUnlock($('unlock-pw').value);
+    $('unlock-pw').value = '';
+    await load();
+    const def = profiles.find((p) => p.id === 'default');
+    if (def) await window.hukix.profileOpen('default');
+  } catch (e) { $('unlock-msg').textContent = String(e.message || e); }
+};
+async function load() {
+  const st = await window.hukix.profilesStatus();
+  $('lock-card').style.display = st.locked ? '' : 'none';
+  $('main-ui').style.display = st.locked ? 'none' : '';
+  if (st.locked) return;
+  profiles = await window.hukix.profilesList();
+  $('master-lock').style.display = st.masterProtected ? '' : 'none';
+  if (st.masterProtected) $('master-note').textContent = 'Master password laga hua hai. Badalne ke liye naya dal kar set karen.';
+  render();
+}
+window.hukix.on('profiles:updated', load);
+load();
+</script></body></html>

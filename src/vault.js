@@ -12,8 +12,9 @@ const crypto = require('crypto');
 const ITERATIONS = 310000;
 
 class Vault {
-  constructor(dir) {
-    this.file = path.join(dir, 'hukix-vault.enc.json');
+  constructor(dir, profileId = 'default') {
+    this.profileId = profileId;
+    this.file = path.join(dir, profileId === 'default' ? 'hukix-vault.enc.json' : `hukix-vault-${profileId}.enc.json`);
     this.key = null;       // Buffer while unlocked
     this.entries = null;   // decrypted entries while unlocked
     this.salt = null;

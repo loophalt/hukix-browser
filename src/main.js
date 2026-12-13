@@ -5,6 +5,9 @@ const fs = require('fs');
 const { Store } = require('./store');
 const { Vault } = require('./vault');
 const { GoogleAuth } = require('./auth');
+const { ProfileStore } = require('./profiles');
+const { normalizeProxy, proxyRules, testProxy } = require('./proxy');
+const { injectionScript } = require('./fingerprint');
 
 const TOOLBAR_H = 104; // tabbar + toolbar + bookmarks bar (renderer reports exact via resize; kept in sync by CSS)
 const AI_PANEL_W = 420;
@@ -13,7 +16,11 @@ const AI_PANEL_MAX_W = 720;
 const AI_HEADER_H = 44;
 const HUKIX_CHAT_URL = 'https://hukix.dev/';
 
-let store, vault, auth;
+let auth, profileStore, userDataDir;
+const storeCache = new Map();
+const vaultCache = new Map();
+function getStore(profileId='default'){ if(!storeCache.has(profileId)) storeCache.set(profileId,new Store(userDataDir,profileId)); return storeCache.get(profileId); }
+function getVault(profileId='default'){ if(!vaultCache.has(profileId)) vaultCache.set(profileId,new Vault(userDataDir,profileId)); return vaultCache.get(profileId); }
 const windows = new Set();
 
 const SEARCH_ENGINES = {
@@ -22,9 +29,9 @@ const SEARCH_ENGINES = {
   bing: (q) => 'https://www.bing.com/search?q=' + encodeURIComponent(q),
   duckduckgo: (q) => 'https://duckduckgo.com/?q=' + encodeURIComponent(q),
 };
-const INTERNAL_PAGES = ['newtab', 'history', 'bookmarks', 'downloads', 'settings', 'passwords', 'ai'];
+const INTERNAL_PAGES = ['newtab', 'history', 'bookmarks', 'downloads', 'settings', 'passwords', 'ai', 'profiles'];
 
-function resolveInput(input) {
+function resolveInput(input, storeInst) {
   const raw = String(input || '').trim();
   if (!raw) return 'hukix://newtab';
   if (raw.startsWith('hukix://')) return raw;
@@ -32,7 +39,7 @@ function resolveInput(input) {
   // domain-like?
   if (/^[^\s]+\.[a-z]{2,}([/?#].*)?$/i.test(raw) && !raw.includes(' ')) return 'https://' + raw;
   if (/^localhost(:\d+)?([/?#].*)?$/.test(raw)) return 'http://' + raw;
-  const engine = SEARCH_ENGINES[store.getSettings().searchEngine] || SEARCH_ENGINES.hukix;
+  const engine = SEARCH_ENGINES[(storeInst||getStore()).getSettings().searchEngine] || SEARCH_ENGINES.hukix;
   return engine(raw);
 }
 function internalFile(page) {
@@ -41,25 +48,32 @@ function internalFile(page) {
 }
 
 class HukixWindow {
-  constructor(privateMode = false) {
+  constructor(privateMode = false, profile = null, managerMode = false) {
     this.privateMode = privateMode;
+    this.managerMode = managerMode;
+    this.profile = profile || (managerMode ? null : profileStore.get('default'));
+    this.store = getStore(this.profile ? this.profile.id : 'default');
+    this.vault = getVault(this.profile ? this.profile.id : 'default');
     this.tabs = new Map(); // id -> {view, title, url, favicon, loading}
     this.activeId = null;
     this.seq = 0;
     this.aiOpen = false;
     this.aiView = null;
     this.aiHeaderView = null;
-    this.aiWidth = Math.min(AI_PANEL_MAX_W, Math.max(AI_PANEL_MIN_W, store.getSettings().aiPanelWidth || AI_PANEL_W));
-    this.partition = privateMode ? 'hukix-private-' + Date.now() : 'persist:hukix';
-    // Chat panel has its own persistent partition so the Hukix login
-    // survives restarts; private windows get an ephemeral one.
-    this.panelPartition = privateMode ? 'hukix-panel-private-' + Date.now() : 'persist:hukix-panel';
+    this.aiWidth = Math.min(AI_PANEL_MAX_W, Math.max(AI_PANEL_MIN_W, this.store.getSettings().aiPanelWidth || AI_PANEL_W));
+    this.partition = privateMode ? 'hukix-private-' + Date.now()
+      : managerMode ? 'persist:hukix-manager'
+      : this.profile.partition;
+    // Chat panel partition is per profile so Hukix logins stay isolated.
+    this.panelPartition = privateMode ? 'hukix-panel-private-' + Date.now()
+      : managerMode ? 'persist:hukix-manager-panel'
+      : this.profile.panelPartition;
     this.ses = session.fromPartition(this.partition);
     this.setupSession();
 
     this.win = new BrowserWindow({
       width: 1320, height: 860, minWidth: 900, minHeight: 600,
-      title: privateMode ? 'Hukix Browser — Private' : 'Hukix Browser',
+      title: privateMode ? 'Hukix Browser — Private' : managerMode ? 'Hukix Profiles — Locked' : `Hukix Browser — ${this.profile.name}`,
       icon: path.join(__dirname, '..', 'assets', 'icon.png'),
       backgroundColor: privateMode ? '#1c1c22' : '#ffffff',
       autoHideMenuBar: true,
@@ -70,21 +84,32 @@ class HukixWindow {
     });
     windows.add(this);
     this.win.loadFile(path.join(__dirname, 'renderer', 'index.html'), {
-      query: { private: privateMode ? '1' : '0' },
+      query: { private: privateMode ? '1' : '0', profile: this.profile ? this.profile.name : 'Profiles', color: this.profile ? this.profile.color : '#1f9d55' },
     });
     this.win.on('resize', () => this.layout());
     this.win.on('closed', () => { windows.delete(this); });
     this.buildMenu();
     this.win.webContents.once('did-finish-load', () => {
-      this.newTab(privateMode ? 'hukix://newtab' : (store.getSettings().homepage || 'hukix://newtab'));
+      this.newTab(managerMode ? 'hukix://profiles' : privateMode ? 'hukix://newtab' : (this.store.getSettings().homepage || 'hukix://newtab'));
       this.pushState();
     });
   }
 
   setupSession() {
+    const fp = this.profile && this.profile.fingerprint;
+    const proxy = this.profile && this.profile.proxy;
+    if (fp && !this.privateMode && !this.managerMode) {
+      this.ses.setUserAgent(fp.userAgent, fp.languages.join(','));
+      session.fromPartition(this.panelPartition).setUserAgent(fp.userAgent, fp.languages.join(','));
+    }
+    if (proxy && !this.privateMode && !this.managerMode) {
+      const rules = proxyRules(proxy);
+      this.ses.setProxy({ proxyRules: rules, proxyBypassRules: '<-loopback>' }).catch(() => {});
+      session.fromPartition(this.panelPartition).setProxy({ proxyRules: rules, proxyBypassRules: '<-loopback>' }).catch(() => {});
+    }
     this.ses.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
     this.ses.on('will-download', (_e, item) => {
-      const settings = store.getSettings();
+      const settings = this.store.getSettings();
       const dir = settings.downloadDir || app.getPath('downloads');
       let savePath = path.join(dir, item.getFilename());
       // avoid overwrite
@@ -100,18 +125,18 @@ class HukixWindow {
         id, filename: path.basename(savePath), path: savePath, url: item.getURL(),
         total: item.getTotalBytes(), received: 0, state: 'progressing', startedAt: Date.now(),
       };
-      if (!this.privateMode) store.upsertDownload(rec);
-      this.send('downloads:updated', this.privateMode ? [rec] : store.data.downloads);
+      if (!this.privateMode) this.store.upsertDownload(rec);
+      this.send('downloads:updated', this.privateMode ? [rec] : this.store.data.downloads);
       item.on('updated', (_ev, state) => {
         rec.received = item.getReceivedBytes(); rec.total = item.getTotalBytes();
         rec.state = state === 'interrupted' ? 'interrupted' : 'progressing';
-        if (!this.privateMode) store.upsertDownload(rec);
-        this.send('downloads:updated', this.privateMode ? [rec] : store.data.downloads);
+        if (!this.privateMode) this.store.upsertDownload(rec);
+        this.send('downloads:updated', this.privateMode ? [rec] : this.store.data.downloads);
       });
       item.once('done', (_ev, state) => {
         rec.received = item.getReceivedBytes(); rec.state = state; rec.finishedAt = Date.now();
-        if (!this.privateMode) store.upsertDownload(rec);
-        this.send('downloads:updated', this.privateMode ? [rec] : store.data.downloads);
+        if (!this.privateMode) this.store.upsertDownload(rec);
+        this.send('downloads:updated', this.privateMode ? [rec] : this.store.data.downloads);
       });
     });
   }
@@ -121,15 +146,15 @@ class HukixWindow {
   }
   pushState() {
     this.send('tabs:updated', this.tabsSnapshot());
-    this.send('bookmarks:updated', store.data.bookmarks);
-    this.send('settings:updated', store.getSettings());
+    this.send('bookmarks:updated', this.store.data.bookmarks);
+    this.send('settings:updated', this.store.getSettings());
     if (auth) this.send('auth:updated', auth.status());
     const t = this.tabs.get(this.activeId);
     if (t) this.send('nav:updated', this.navSnapshot(t));
   }
   tabsSnapshot() {
     return {
-      activeId: this.activeId, privateMode: this.privateMode, aiOpen: this.aiOpen,
+      activeId: this.activeId, privateMode: this.privateMode, aiOpen: this.aiOpen, profile: this.profile ? { id: this.profile.id, name: this.profile.name, color: this.profile.color, group: this.profile.group } : null,
       tabs: [...this.tabs.entries()].map(([id, t]) => ({
         id, title: t.title || 'New Tab', url: t.url, favicon: t.favicon || '', loading: !!t.loading,
       })),
@@ -140,14 +165,14 @@ class HukixWindow {
     return {
       url: t.url, title: t.title, loading: !!t.loading,
       canGoBack: wc.navigationHistory.canGoBack(), canGoForward: wc.navigationHistory.canGoForward(),
-      bookmarked: store.isBookmarked(t.url),
+      bookmarked: this.store.isBookmarked(t.url),
     };
   }
 
   layout() {
     if (this.win.isDestroyed()) return;
     const [w, h] = this.win.getContentSize();
-    const settings = store.getSettings();
+    const settings = this.store.getSettings();
     const top = settings.showBookmarksBar ? TOOLBAR_H : TOOLBAR_H - 30;
     const aiW = this.aiOpen ? Math.min(this.aiWidth, Math.max(AI_PANEL_MIN_W, w - 320)) : 0;
     for (const [id, t] of this.tabs) {
@@ -179,12 +204,25 @@ class HukixWindow {
     this.win.contentView.addChildView(view);
     this.wireTab(id, tab);
     this.activeId = id;
-    this.loadUrl(tab, resolveInput(url));
+    this.loadUrl(tab, resolveInput(url, this.store));
     this.layout(); this.pushState();
     return id;
   }
+  applyFingerprint(wc) {
+    if (!this.profile || this.privateMode || this.managerMode) return;
+    const fp = this.profile.fingerprint;
+    wc.setUserAgent(fp.userAgent);
+    try {
+      if (!wc.debugger.isAttached()) wc.debugger.attach('1.3');
+      wc.debugger.sendCommand('Page.enable').catch(() => {});
+      wc.debugger.sendCommand('Page.addScriptToEvaluateOnNewDocument', { source: injectionScript(fp) }).catch(() => {});
+      wc.debugger.sendCommand('Emulation.setTimezoneOverride', { timezoneId: fp.timezone }).catch(() => {});
+      wc.debugger.sendCommand('Emulation.setLocaleOverride', { locale: fp.language }).catch(() => {});
+    } catch (_) { /* DevTools attached or similar — UA still applied */ }
+  }
   wireTab(id, tab) {
     const wc = tab.view.webContents;
+    this.applyFingerprint(wc);
     const sync = () => {
       tab.url = wc.getURL();
       tab.title = wc.getTitle() || tab.title;
@@ -194,7 +232,7 @@ class HukixWindow {
     wc.on('did-start-loading', () => { tab.loading = true; sync(); });
     wc.on('did-stop-loading', () => {
       tab.loading = false; sync();
-      if (!this.privateMode) store.addHistory(tab.title, tab.url);
+      if (!this.privateMode) this.store.addHistory(tab.title, tab.url);
     });
     wc.on('page-title-updated', (_e, title) => { tab.title = title; sync(); });
     wc.on('page-favicon-updated', (_e, favicons) => { tab.favicon = favicons && favicons[0] ? favicons[0] : ''; sync(); });
@@ -236,7 +274,7 @@ class HukixWindow {
     if (url.startsWith('hukix://')) {
       const page = url.replace('hukix://', '').split(/[/?#]/)[0] || 'newtab';
       tab.url = 'hukix://' + page;
-      tab.title = { newtab: 'New Tab', history: 'History', bookmarks: 'Bookmarks', downloads: 'Downloads', settings: 'Settings', passwords: 'Passwords', ai: 'Hukix AI' }[page] || 'Hukix';
+      tab.title = { newtab: 'New Tab', history: 'History', bookmarks: 'Bookmarks', downloads: 'Downloads', settings: 'Settings', passwords: 'Passwords', ai: 'Hukix AI', profiles: 'Profiles' }[page] || 'Hukix';
       tab.favicon = '';
       tab.view.webContents.loadFile(internalFile(page), { query: { private: this.privateMode ? '1' : '0' } });
     } else {
@@ -263,8 +301,8 @@ class HukixWindow {
   }
   bookmarkCurrent() {
     const t = this.activeTab();
-    if (!t || t.url.startsWith('hukix://')) return store.data.bookmarks;
-    const list = store.addBookmark(t.title, t.url);
+    if (!t || t.url.startsWith('hukix://')) return this.store.data.bookmarks;
+    const list = this.store.addBookmark(t.title, t.url);
     this.pushState(); return list;
   }
   ensureAiViews() {
@@ -289,6 +327,7 @@ class HukixWindow {
       });
       this.win.contentView.addChildView(this.aiView);
       const wc = this.aiView.webContents;
+      this.applyFingerprint(wc);
       wc.setWindowOpenHandler(({ url }) => {
         // OAuth popups (GitHub/Google login) stay in a child window on the
         // panel partition; everything else opens as a normal browser tab.
@@ -314,7 +353,7 @@ class HukixWindow {
   }
   resizeAi(delta) {
     this.aiWidth = Math.min(AI_PANEL_MAX_W, Math.max(AI_PANEL_MIN_W, this.aiWidth + (Number(delta) || 0)));
-    if (!this.privateMode) store.setSettings({ aiPanelWidth: this.aiWidth });
+    if (!this.privateMode) this.store.setSettings({ aiPanelWidth: this.aiWidth });
     this.layout();
     return this.aiWidth;
   }
@@ -355,6 +394,7 @@ class HukixWindow {
       { label: 'File', submenu: [
         { label: 'New Tab', accelerator: 'CmdOrCtrl+T', click: () => this.newTab() },
         { label: 'New Private Window', accelerator: 'CmdOrCtrl+Shift+N', click: () => new HukixWindow(true) },
+        { label: 'Profile Manager', accelerator: 'CmdOrCtrl+Shift+P', click: () => this.newTab('hukix://profiles') },
         { label: 'Close Tab', accelerator: 'CmdOrCtrl+W', click: () => this.closeTab(this.activeId) },
         { type: 'separator' }, { role: 'quit' },
       ]},
@@ -384,6 +424,7 @@ class HukixWindow {
         { label: 'History', click: () => this.newTab('hukix://history') },
         { label: 'Downloads', click: () => this.newTab('hukix://downloads') },
         { label: 'Passwords', click: () => this.newTab('hukix://passwords') },
+        { label: 'Profiles', click: () => this.newTab('hukix://profiles') },
         { label: 'Settings', click: () => this.newTab('hukix://settings') },
         { type: 'separator' },
         { label: 'About Hukix', click: () => this.newTab('https://hukix.dev') },
@@ -422,7 +463,7 @@ function registerIpc() {
   ipcMain.handle('nav:forward', (e) => { const t = windowFromEvent(e).activeTab(); if (t && t.view.webContents.navigationHistory.canGoForward()) t.view.webContents.navigationHistory.goForward(); });
   ipcMain.handle('nav:reload', (e) => { const t = windowFromEvent(e).activeTab(); if (t) t.view.webContents.reload(); });
   ipcMain.handle('nav:stop', (e) => { const t = windowFromEvent(e).activeTab(); if (t) t.view.webContents.stop(); });
-  ipcMain.handle('nav:home', (e) => { const w = windowFromEvent(e); const t = w.activeTab(); if (t) w.loadUrl(t, resolveInput(store.getSettings().homepage)); });
+  ipcMain.handle('nav:home', (e) => { const w = windowFromEvent(e); const t = w.activeTab(); if (t) w.loadUrl(t, resolveInput(w.store.getSettings().homepage, w.store)); });
   ipcMain.handle('nav:internal', (e, page) => windowFromEvent(e).newTab('hukix://' + page));
   ipcMain.handle('window:private', () => { new HukixWindow(true); return true; });
   ipcMain.handle('panel:ai', (e) => windowFromEvent(e).toggleAi());
@@ -439,36 +480,37 @@ function registerIpc() {
   ipcMain.handle('state:get', (e) => {
     const w = windowFromEvent(e);
     return {
-      tabs: w.tabsSnapshot(), settings: store.getSettings(), auth: auth.status(),
-      bookmarks: store.data.bookmarks, history: store.data.history, downloads: store.data.downloads,
+      tabs: w.tabsSnapshot(), settings: w.store.getSettings(), auth: auth.status(), profile: w.profile, profilesStatus: profileStore.status(),
+      bookmarks: w.store.data.bookmarks, history: w.store.data.history, downloads: w.store.data.downloads,
     };
   });
-  ipcMain.handle('settings:get', () => store.getSettings());
+  ipcMain.handle('settings:get', (e) => windowFromEvent(e).store.getSettings());
   ipcMain.handle('settings:set', (_e, patch) => {
-    const s = store.setSettings(patch || {});
+    const s = windowFromEvent(_e).store.setSettings(patch || {});
     for (const w of windows) { w.layout(); w.pushState(); }
     return s;
   });
-  ipcMain.handle('bookmarks:add', (_e, title, url) => store.addBookmark(title, url));
-  ipcMain.handle('bookmarks:remove', (_e, id) => store.removeBookmark(id));
+  ipcMain.handle('bookmarks:add', (e, title, url) => windowFromEvent(e).store.addBookmark(title, url));
+  ipcMain.handle('bookmarks:remove', (e, id) => windowFromEvent(e).store.removeBookmark(id));
   ipcMain.handle('bookmarks:current', (e) => windowFromEvent(e).bookmarkCurrent());
-  ipcMain.handle('history:remove', (_e, id) => store.removeHistory(id));
-  ipcMain.handle('history:clear', () => { store.clearHistory(); return []; });
-  ipcMain.handle('downloads:clear', () => { store.clearDownloads(); return []; });
+  ipcMain.handle('history:remove', (e, id) => windowFromEvent(e).store.removeHistory(id));
+  ipcMain.handle('history:clear', (e) => { windowFromEvent(e).store.clearHistory(); return []; });
+  ipcMain.handle('downloads:clear', (e) => { windowFromEvent(e).store.clearDownloads(); return []; });
   ipcMain.handle('downloads:open', (_e, id) => {
-    const d = store.data.downloads.find((x) => x.id === id);
+    const d = windowFromEvent(_e).store.data.downloads.find((x) => x.id === id);
     if (d && fs.existsSync(d.path)) shell.openPath(d.path);
     return !!d;
   });
   ipcMain.handle('downloads:show', (_e, id) => {
-    const d = store.data.downloads.find((x) => x.id === id);
+    const d = windowFromEvent(_e).store.data.downloads.find((x) => x.id === id);
     if (d) shell.showItemInFolder(d.path);
     return !!d;
   });
-  ipcMain.handle('data:clear', async () => {
-    store.clearAll();
-    await session.fromPartition('persist:hukix').clearStorageData();
-    await session.fromPartition('persist:hukix').clearCache();
+  ipcMain.handle('data:clear', async (e) => {
+    const w = windowFromEvent(e);
+    w.store.clearAll();
+    await w.ses.clearStorageData();
+    await w.ses.clearCache();
     return true;
   });
   ipcMain.handle('clipboard:copy', (_e, text) => { clipboard.writeText(String(text || '')); return true; });
@@ -491,24 +533,85 @@ function registerIpc() {
     return res;
   });
 
+  // ---- Profiles (secure identities) ----
+  const broadcastProfiles = () => { for (const w of windows) w.send('profiles:updated', profileStore.status()); };
+  ipcMain.handle('profiles:status', () => profileStore.status());
+  ipcMain.handle('profiles:list', () => profileStore.list());
+  ipcMain.handle('profiles:create', (_e, input) => { const p = profileStore.create(input || {}); broadcastProfiles(); return p; });
+  ipcMain.handle('profiles:update', (_e, id, patch) => {
+    const clean = { ...(patch || {}) };
+    if (clean.proxy !== undefined) clean.proxy = normalizeProxy(clean.proxy);
+    const p = profileStore.update(id, clean); broadcastProfiles(); return p;
+  });
+  ipcMain.handle('profiles:duplicate', (_e, id) => { const p = profileStore.duplicate(id); broadcastProfiles(); return p; });
+  ipcMain.handle('profiles:remove', async (_e, id) => {
+    const removed = profileStore.remove(id);
+    if (removed) {
+      for (const w of [...windows]) if (w.profile && w.profile.id === id) w.win.close();
+      try { await session.fromPartition(removed.partition).clearStorageData(); } catch (_) {}
+      try { await session.fromPartition(removed.panelPartition).clearStorageData(); } catch (_) {}
+      for (const f of [`hukix-data-${id}.json`, `hukix-vault-${id}.enc.json`]) {
+        try { fs.unlinkSync(path.join(userDataDir, f)); } catch (_) {}
+      }
+      storeCache.delete(id); vaultCache.delete(id);
+    }
+    broadcastProfiles(); return true;
+  });
+  ipcMain.handle('profiles:open', (_e, id) => {
+    const p = profileStore.get(id);
+    if (!p) throw new Error('Profile not found');
+    profileStore.touch(id);
+    new HukixWindow(false, p);
+    return true;
+  });
+  ipcMain.handle('profiles:regenerate-fingerprint', (_e, id) => { const p = profileStore.regenerateFingerprint(id); broadcastProfiles(); return p; });
+  ipcMain.handle('profiles:proxy-test', async (_e, proxy) => testProxy(session, proxy));
+  ipcMain.handle('profiles:set-master', (_e, pw) => { profileStore.setMasterPassword(pw); broadcastProfiles(); return profileStore.status(); });
+  ipcMain.handle('profiles:unlock', (_e, pw) => { profileStore.unlock(pw); broadcastProfiles(); return profileStore.status(); });
+  ipcMain.handle('profiles:lock', () => { profileStore.lock(); broadcastProfiles(); return profileStore.status(); });
+  ipcMain.handle('profiles:export', async (e, id, pw) => {
+    const text = profileStore.exportProfile(id, pw);
+    const w = windowFromEvent(e);
+    const p = profileStore.get(id);
+    const res = await dialog.showSaveDialog(w.win, {
+      title: 'Profile export karen',
+      defaultPath: `hukix-profile-${(p ? p.name : id).replace(/[^a-z0-9-_]+/gi, '-')}.json`,
+      filters: [{ name: 'Hukix Profile', extensions: ['json'] }],
+    });
+    if (res.canceled || !res.filePath) return { ok: false, canceled: true };
+    fs.writeFileSync(res.filePath, text, { mode: 0o600 });
+    return { ok: true, path: res.filePath };
+  });
+  ipcMain.handle('profiles:import', async (e, pw) => {
+    const w = windowFromEvent(e);
+    const res = await dialog.showOpenDialog(w.win, {
+      title: 'Profile import karen', properties: ['openFile'],
+      filters: [{ name: 'Hukix Profile', extensions: ['json'] }],
+    });
+    if (res.canceled || !res.filePaths[0]) return { ok: false, canceled: true };
+    const p = profileStore.importProfile(fs.readFileSync(res.filePaths[0], 'utf8'), pw);
+    broadcastProfiles();
+    return { ok: true, profile: p };
+  });
+
   // ---- Vault ----
-  ipcMain.handle('vault:status', () => ({ exists: vault.exists(), unlocked: vault.isUnlocked() }));
-  ipcMain.handle('vault:create', (_e, pw) => { vault.create(pw); return { exists: true, unlocked: true }; });
-  ipcMain.handle('vault:unlock', (_e, pw) => { vault.unlock(pw); return { exists: true, unlocked: true }; });
-  ipcMain.handle('vault:lock', () => { vault.lock(); for (const w of windows) w.send('vault:locked', {}); return { exists: vault.exists(), unlocked: false }; });
-  ipcMain.handle('vault:list', () => vault.list());
-  ipcMain.handle('vault:get', (_e, id) => vault.get(id));
-  ipcMain.handle('vault:add', (_e, entry) => vault.add(entry));
-  ipcMain.handle('vault:update', (_e, id, patch) => vault.update(id, patch));
-  ipcMain.handle('vault:remove', (_e, id) => vault.remove(id));
+  ipcMain.handle('vault:status', (e) => { const v = windowFromEvent(e).vault; return { exists: v.exists(), unlocked: v.isUnlocked() }; });
+  ipcMain.handle('vault:create', (e, pw) => { windowFromEvent(e).vault.create(pw); return { exists: true, unlocked: true }; });
+  ipcMain.handle('vault:unlock', (e, pw) => { windowFromEvent(e).vault.unlock(pw); return { exists: true, unlocked: true }; });
+  ipcMain.handle('vault:lock', (e) => { const v = windowFromEvent(e).vault; v.lock(); for (const w of windows) w.send('vault:locked', {}); return { exists: v.exists(), unlocked: false }; });
+  ipcMain.handle('vault:list', (e) => windowFromEvent(e).vault.list());
+  ipcMain.handle('vault:get', (e, id) => windowFromEvent(e).vault.get(id));
+  ipcMain.handle('vault:add', (e, entry) => windowFromEvent(e).vault.add(entry));
+  ipcMain.handle('vault:update', (e, id, patch) => windowFromEvent(e).vault.update(id, patch));
+  ipcMain.handle('vault:remove', (e, id) => windowFromEvent(e).vault.remove(id));
   ipcMain.handle('vault:generate', () => Vault.generatePassword(20));
   ipcMain.handle('vault:for-current', (e) => {
     const t = windowFromEvent(e).activeTab();
-    return t ? vault.findForUrl(t.url) : [];
+    return t ? windowFromEvent(e).vault.findForUrl(t.url) : [];
   });
   ipcMain.handle('vault:autofill', async (e, id) => {
     const w = windowFromEvent(e); const t = w.activeTab();
-    const entry = vault.get(id);
+    const entry = w.vault.get(id);
     if (!t || !entry) return { ok: false, error: 'Entry ya tab nahi mila' };
     const script = `(() => {
       const user = ${JSON.stringify(entry.username)};
@@ -535,13 +638,34 @@ function registerIpc() {
   });
 }
 
+// Proxy authentication: answer with the owning profile's credentials.
+app.on('login', (event, webContents, _details, authInfo, callback) => {
+  if (!authInfo.isProxy || profileStore.isLocked()) return;
+  for (const w of windows) {
+    const owns = w.win.webContents === webContents
+      || [...w.tabs.values()].some((t) => t.view.webContents === webContents)
+      || (w.aiView && w.aiView.webContents === webContents);
+    if (owns && w.profile && w.profile.proxy && w.profile.proxy.username
+        && w.profile.proxy.host === authInfo.host && Number(w.profile.proxy.port) === Number(authInfo.port)) {
+      event.preventDefault();
+      callback(w.profile.proxy.username, w.profile.proxy.password);
+      return;
+    }
+  }
+});
+
 app.whenReady().then(() => {
-  const userData = app.getPath('userData');
-  store = new Store(userData);
-  vault = new Vault(userData);
-  auth = new GoogleAuth(userData, { safeStorage, openExternal: (url) => shell.openExternal(url) });
+  userDataDir = app.getPath('userData');
+  profileStore = new ProfileStore(userDataDir, safeStorage);
+  auth = new GoogleAuth(userDataDir, { safeStorage, openExternal: (url) => shell.openExternal(url) });
   registerIpc();
-  new HukixWindow(false);
-  app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) new HukixWindow(false); });
+  if (profileStore.isLocked()) new HukixWindow(false, null, true); // unlock in Profile Manager
+  else new HukixWindow(false, profileStore.get('default'));
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) {
+      if (profileStore.isLocked()) new HukixWindow(false, null, true);
+      else new HukixWindow(false, profileStore.get('default'));
+    }
+  });
 });
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });

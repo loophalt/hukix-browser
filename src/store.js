@@ -3,7 +3,8 @@ const fs = require('fs');
 const path = require('path');
 
 class Store {
-  constructor(dir) {
+  constructor(dir, profileId = 'default') {
+    this.profileId = profileId;
     this.dir = dir;
     fs.mkdirSync(dir, { recursive: true });
     this.data = {
@@ -23,7 +24,9 @@ class Store {
       history: [],
       downloads: [],
     };
-    this.file = path.join(dir, 'hukix-data.json');
+    // Default profile keeps the v1.1 file (migration); other profiles
+    // get their own history/bookmarks/downloads/settings file.
+    this.file = path.join(dir, profileId === 'default' ? 'hukix-data.json' : `hukix-data-${profileId}.json`);
     this.load();
   }
   load() {

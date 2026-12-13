@@ -37,7 +37,7 @@ function renderNav(n) {
   $('star').innerHTML = n.bookmarked ? '&#9733;' : '&#9734;';
   $('star').classList.toggle('bookmarked', !!n.bookmarked);
   $('lock').textContent = n.url && n.url.startsWith('https://') ? '\u{1F512}' : '\u{1F310}';
-  document.title = (n.title ? n.title + ' — ' : '') + 'Hukix Browser';
+  document.title = (n.title ? n.title + ' — ' : '') + 'Hukix Browser' + (params.get('profile') ? ' — ' + params.get('profile') : '');
 }
 function renderBookmarks(list) {
   const bar = $('bookmarks-bar');
@@ -65,6 +65,13 @@ $('forward').onclick = () => window.hukix.forward();
 $('reload').onclick = () => (nav.loading ? window.hukix.stop() : window.hukix.reload());
 $('home').onclick = () => window.hukix.home();
 $('star').onclick = () => window.hukix.bookmarkCurrent();
+$('profiles-btn').onclick = () => window.hukix.openInternal('profiles');
+function renderProfileChip(p) {
+  if (!p) return;
+  $('profile-chip-name').textContent = p.name;
+  $('profile-dot').style.background = p.color || '#1f9d55';
+  $('profiles-btn').title = 'Profile: ' + p.name + (p.group ? ' (' + p.group + ')' : '') + ' — manager kholen';
+}
 $('ai-btn').onclick = () => window.hukix.toggleAiPanel();
 $('ask-btn').onclick = () => window.hukix.askHukixAboutPage();
 $('autofill').onclick = async () => {
@@ -150,5 +157,5 @@ window.hukix.on('settings:updated', applySettings);
 window.hukix.on('find:result', (r) => { $('find-count').textContent = r.matches ? `${r.activeMatchOrdinal}/${r.matches}` : '0/0'; });
 
 window.hukix.getState().then((s) => {
-  renderTabs(s.tabs); renderBookmarks(s.bookmarks); applySettings(s.settings); renderAuth(s.auth);
+  renderTabs(s.tabs); renderBookmarks(s.bookmarks); applySettings(s.settings); renderAuth(s.auth); renderProfileChip(s.profile);
 });

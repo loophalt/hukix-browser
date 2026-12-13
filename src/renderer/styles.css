@@ -63,3 +63,6 @@ body.show-bookmarks #bookmarks-bar{height:30px;border-bottom:1px solid var(--bor
 #findbar{position:fixed;top:96px;right:16px;display:flex;gap:8px;align-items:center;background:var(--bg);border:1px solid var(--border);border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.16);padding:8px 12px;z-index:60}
 #find-input{border:0;outline:0;background:var(--surface);color:var(--text);border-radius:8px;padding:7px 10px;font-size:14px}
 #find-count{font-size:12px;color:var(--muted);min-width:44px}
+
+#profiles-btn{display:flex;align-items:center;gap:7px;width:auto!important;padding:0 12px;height:34px;border:1.5px solid var(--border);border-radius:999px;font-size:13px;font-weight:600;flex:none}
+#profile-dot{width:11px;height:11px;border-radius:50%;background:var(--green);flex:none}
